@@ -19,7 +19,7 @@ export type ChapterId =
 
 export type NodeChapterId = Exclude<ChapterId, 'overview'>;
 
-export type FinishId = 'coast-dusk' | 'moonrise' | 'avernus-dawn';
+export type FinishId = 'spring' | 'summer' | 'autumn' | 'winter';
 
 export type CameraPresetId = 'camp' | 'valley' | 'citadel';
 
@@ -34,13 +34,23 @@ export interface FinishConfig {
   skyHorizonHex: number;
   cloudTintHex: number;
   sunLightHex: number;
+  sunIntensity: number;
   hemiSkyHex: number;
   hemiGroundHex: number;
+  hemiIntensity: number;
   waterDeepHex: number;
   waterGlowHex: number;
   accentHex: number;
   secondaryHex: number;
   accentCss: string;
+  oakTintHex: number;
+  sacredOakTintHex: number;
+  pineTintHex: number;
+  grassTintHex: number;
+  groundTintHex: number;
+  fallenLeafTintHex: number;
+  airborneTintHex: number;
+  snowAmount: number;
 }
 
 export interface CameraPreset {
@@ -154,60 +164,132 @@ export function getCareerStartYear(): number {
   return Number.isNaN(parsed) ? 2018 : parsed;
 }
 
+/**
+ * Auto-detects the current meteorological/astronomical season (Northern Hemisphere)
+ * so the 3D valley atmosphere naturally reflects the visitor's real time of year.
+ */
+export function getCurrentSeason(date: Date = new Date()): FinishId {
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const md = month * 100 + day;
+  if (md >= 320 && md < 621) return 'spring';
+  if (md >= 621 && md < 922) return 'summer';
+  if (md >= 922 && md < 1221) return 'autumn';
+  return 'winter';
+}
+
 const FINISH_PALETTES: Omit<FinishConfig, 'label'>[] = [
   {
-    id: 'coast-dusk',
-    swatchPrimary: '#1A1624',
-    swatchAccent: '#E0A858',
-    backgroundHex: 0x13111c,
-    fogHex: 0x1d1724,
-    skyZenithHex: 0x0d1020,
-    skyHorizonHex: 0x4b2f35,
-    cloudTintHex: 0xe39e5d,
-    sunLightHex: 0xffc785,
-    hemiSkyHex: 0x8fa6d4,
-    hemiGroundHex: 0x241d17,
-    waterDeepHex: 0x0c1b28,
-    waterGlowHex: 0xdba058,
-    accentHex: 0xd6ae66,
+    id: 'spring',
+    swatchPrimary: '#52A872',
+    swatchAccent: '#F7B7C9',
+    backgroundHex: 0x3b5878,
+    fogHex: 0x7698b4,
+    skyZenithHex: 0x244c7a,
+    skyHorizonHex: 0x9ec0d8,
+    cloudTintHex: 0xf6ece4,
+    sunLightHex: 0xfff0d4,
+    sunIntensity: 2.65,
+    hemiSkyHex: 0x9ec4e6,
+    hemiGroundHex: 0x2d4026,
+    hemiIntensity: 0.78,
+    waterDeepHex: 0x0c3c4c,
+    waterGlowHex: 0x3ba0a6,
+    accentHex: 0xeeb280,
+    secondaryHex: 0x72c8b0,
+    accentCss: '#7EC98E',
+    oakTintHex: 0xa6e86c,
+    sacredOakTintHex: 0xcbf48a,
+    pineTintHex: 0x88cc7a,
+    grassTintHex: 0xb2e874,
+    groundTintHex: 0xd0e6bc,
+    fallenLeafTintHex: 0xffc6d6,
+    airborneTintHex: 0xffd2e0,
+    snowAmount: 0.0,
+  },
+  {
+    id: 'summer',
+    swatchPrimary: '#2E7D4F',
+    swatchAccent: '#F0BA52',
+    backgroundHex: 0x24466c,
+    fogHex: 0x6289a8,
+    skyZenithHex: 0x163d6e,
+    skyHorizonHex: 0x8ab5d4,
+    cloudTintHex: 0xfff3de,
+    sunLightHex: 0xffe4aa,
+    sunIntensity: 2.95,
+    hemiSkyHex: 0x8ebde6,
+    hemiGroundHex: 0x25381f,
+    hemiIntensity: 0.74,
+    waterDeepHex: 0x09354a,
+    waterGlowHex: 0x2d8d9c,
+    accentHex: 0xeec068,
+    secondaryHex: 0x54b2c4,
+    accentCss: '#EBB85B',
+    oakTintHex: 0x7ad052,
+    sacredOakTintHex: 0x9be266,
+    pineTintHex: 0x68b062,
+    grassTintHex: 0x86ca54,
+    groundTintHex: 0xc2d8aa,
+    fallenLeafTintHex: 0x9ac85c,
+    airborneTintHex: 0xc2e674,
+    snowAmount: 0.0,
+  },
+  {
+    id: 'autumn',
+    swatchPrimary: '#94431E',
+    swatchAccent: '#E89D46',
+    backgroundHex: 0x1d1a28,
+    fogHex: 0x4b3b3d,
+    skyZenithHex: 0x141d34,
+    skyHorizonHex: 0x7e4d40,
+    cloudTintHex: 0xe69f5c,
+    sunLightHex: 0xffbe74,
+    sunIntensity: 2.55,
+    hemiSkyHex: 0x8fa4c8,
+    hemiGroundHex: 0x332216,
+    hemiIntensity: 0.68,
+    waterDeepHex: 0x0d2d3d,
+    waterGlowHex: 0x2f6c78,
+    accentHex: 0xe89d46,
     secondaryHex: 0x6ba7b8,
-    accentCss: '#D6AE66',
+    accentCss: '#E89D46',
+    oakTintHex: 0xf49c36,
+    sacredOakTintHex: 0xffc44c,
+    pineTintHex: 0x7c9c6e,
+    grassTintHex: 0xcda44c,
+    groundTintHex: 0xd0bc92,
+    fallenLeafTintHex: 0xf2942c,
+    airborneTintHex: 0xf6a23c,
+    snowAmount: 0.0,
   },
   {
-    id: 'moonrise',
-    swatchPrimary: '#0E1624',
-    swatchAccent: '#82C8E5',
-    backgroundHex: 0x0a101a,
-    fogHex: 0x121d2d,
-    skyZenithHex: 0x070c17,
-    skyHorizonHex: 0x1c3147,
-    cloudTintHex: 0x8bbde0,
-    sunLightHex: 0xbad9ff,
-    hemiSkyHex: 0x7fa9d9,
-    hemiGroundHex: 0x141b24,
-    waterDeepHex: 0x081522,
-    waterGlowHex: 0x7dc6e0,
-    accentHex: 0x82c8e5,
-    secondaryHex: 0xc8a464,
-    accentCss: '#82C8E5',
-  },
-  {
-    id: 'avernus-dawn',
-    swatchPrimary: '#1E1110',
-    swatchAccent: '#E87E45',
-    backgroundHex: 0x160c0c,
-    fogHex: 0x261414,
-    skyZenithHex: 0x12090d,
-    skyHorizonHex: 0x5c261f,
-    cloudTintHex: 0xf08c4b,
-    sunLightHex: 0xffa064,
-    hemiSkyHex: 0xc9836b,
-    hemiGroundHex: 0x231410,
-    waterDeepHex: 0x1a0e12,
-    waterGlowHex: 0xeb8446,
-    accentHex: 0xe88d4f,
-    secondaryHex: 0xd6b06b,
-    accentCss: '#E88D4F',
+    id: 'winter',
+    swatchPrimary: '#365678',
+    swatchAccent: '#DCEEFF',
+    backgroundHex: 0x1c2b3c,
+    fogHex: 0x7a92ab,
+    skyZenithHex: 0x1c304a,
+    skyHorizonHex: 0x9eb4ca,
+    cloudTintHex: 0xdce8f4,
+    sunLightHex: 0xdcecff,
+    sunIntensity: 2.15,
+    hemiSkyHex: 0xaec8e4,
+    hemiGroundHex: 0x5c6e80,
+    hemiIntensity: 0.86,
+    waterDeepHex: 0x0e283a,
+    waterGlowHex: 0x4f7f98,
+    accentHex: 0xaad4f5,
+    secondaryHex: 0xd8ecff,
+    accentCss: '#A8D4F5',
+    oakTintHex: 0xb4cadc,
+    sacredOakTintHex: 0xd2e4f4,
+    pineTintHex: 0xa2c0d2,
+    grassTintHex: 0xaec4d2,
+    groundTintHex: 0xe8f2fc,
+    fallenLeafTintHex: 0xd2e2f0,
+    airborneTintHex: 0xeef6ff,
+    snowAmount: 1.0,
   },
 ];
 

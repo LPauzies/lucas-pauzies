@@ -42,10 +42,10 @@ export const LANDMARK_CLEARINGS: { x: number; z: number; radius: number; targetY
   { x: -7.8, z: -6, radius: 6.8, targetY: 0.72 }, // 01 River Camp
   { x: 11.4, z: -28, radius: 6.5, targetY: 1.05 }, // 02 Rune Portal
   { x: -10.8, z: -52, radius: 7.0, targetY: 1.15 }, // 03 Adamantine Forge
-  { x: 12.2, z: -76, radius: 7.2, targetY: 1.2 }, // 04 Emerald Grove
+  { x: 12.2, z: -76, radius: 10.2, targetY: 1.2 }, // 04 Emerald Grove (Yggdrasil World Tree Sanctuary)
   { x: -10.4, z: -102, radius: 6.8, targetY: 1.55 }, // 05 Astral Prism Sanctuary
   { x: 0.0, z: -128, radius: 5.0, targetY: -1.8 }, // 06 Lantern Bridge (spans over river)
-  { x: 10.6, z: -156, radius: 8.5, targetY: 3.15 }, // 07 High Citadel Overlook
+  { x: 10.6, z: -156, radius: 12.8, targetY: 3.15 }, // 07 High Citadel Overlook
 ];
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -77,7 +77,8 @@ export function groundHeightAt(x: number, z: number): number {
   // Dramatic mountain backdrop closing the far northern horizon beyond the Citadel
   const horizonBackdrop = smoothstep(-166, -218, z) * (18.0 + Math.sin(x * 0.08) * 7.5);
 
-  let y = -1.95 + bankFactor * (2.65 + rollingHills * 0.55) + ridgeHeight + horizonBackdrop;
+  const bankElevation = Math.max(2.18, 2.72 + rollingHills * 0.48);
+  let y = -1.95 + bankFactor * bankElevation + ridgeHeight + horizonBackdrop;
 
   // Gently blend natural flat terraces around each landmark clearing
   for (let i = 0; i < LANDMARK_CLEARINGS.length; i++) {
@@ -239,16 +240,21 @@ export function createValleyWorld(
   // =========================================================================
   // 2. SMOOTH SCULPTED 3D RIVER VALLEY TERRAIN (Photorealistic Forest Floor PBR)
   // =========================================================================
+  const WATER_LEVEL = -0.26;
   const terrainW = 240;
   const terrainD = 260;
-  const terrainGeo = new THREE.PlaneGeometry(terrainW, terrainD, 136, 148);
+  const terrainSegX = 200;
+  const terrainSegZ = 220;
+  const terrainZOffset = -90;
+  const terrainGeo = new THREE.PlaneGeometry(terrainW, terrainD, terrainSegX, terrainSegZ);
   terrainGeo.rotateX(-Math.PI / 2);
-  terrainGeo.translate(0, 0, -90);
+  terrainGeo.translate(0, 0, terrainZOffset);
 
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
+  const terrainHeights = new Float32Array(posAttr.count);
   const colors = new Float32Array(posAttr.count * 3);
   const cTmp = new THREE.Color();
-  const cBed = new THREE.Color(0x3a4d54);
+  const cBed = new THREE.Color(0x4b5c5c);
   const cBank = new THREE.Color(0x9ca688);
   const cForest = new THREE.Color(0xe2ead4);
   const cCliff = new THREE.Color(0x9ea5b0);
@@ -258,6 +264,7 @@ export function createValleyWorld(
     const z = posAttr.getZ(i);
     const y = groundHeightAt(x, z);
     posAttr.setY(i, y);
+    terrainHeights[i] = y;
 
     const distRiver = Math.abs(x - riverCenterX(z));
     const rw = riverHalfWidth(z);
@@ -277,15 +284,105 @@ export function createValleyWorld(
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   terrainGeo.computeVertexNormals();
 
+  // Exact barycentric height lookup on the rendered terrain mesh triangles so water
+  // depth matches the visible riverbank geometry with zero seam or offset.
+  const gridX1 = terrainSegX + 1;
+  const sampleTerrainMeshHeight = (wx: number, wz: number): number => {
+    const gx = ((wx + terrainW * 0.5) / terrainW) * terrainSegX;
+    const gz = ((wz - (terrainZOffset - terrainD * 0.5)) / terrainD) * terrainSegZ;
+    const ix = Math.max(0, Math.min(terrainSegX - 1, Math.floor(gx)));
+    const iz = Math.max(0, Math.min(terrainSegZ - 1, Math.floor(gz)));
+    const fx = THREE.MathUtils.clamp(gx - ix, 0, 1);
+    const fz = THREE.MathUtils.clamp(gz - iz, 0, 1);
+    const hA = terrainHeights[iz * gridX1 + ix];
+    const hD = terrainHeights[iz * gridX1 + (ix + 1)];
+    const hB = terrainHeights[(iz + 1) * gridX1 + ix];
+    const hC = terrainHeights[(iz + 1) * gridX1 + (ix + 1)];
+    if (fx + fz <= 1) {
+      return hA + fx * (hD - hA) + fz * (hB - hA);
+    }
+    return hC + (1 - fx) * (hB - hC) + (1 - fz) * (hD - hC);
+  };
+
+  const terrainSeasonUniforms = {
+    uSnowAmount: { value: initialFinish.snowAmount },
+  };
+
   const terrainMat = new THREE.MeshStandardMaterial({
     map: pbr.ground.albedo,
     normalMap: pbr.ground.normal,
-    normalScale: new THREE.Vector2(1.45, 1.45),
+    normalScale: new THREE.Vector2(1.55, 1.55),
     roughnessMap: pbr.ground.roughness,
-    roughness: 0.88,
-    metalness: 0.03,
+    roughness: 0.9,
+    metalness: 0.02,
     vertexColors: true,
+    color: initialFinish.groundTintHex,
   });
+
+  // Photorealistic tri-blend terrain shader: breaks up meadow tiling, reveals
+  // weathered granite cliff rock on steep valley walls, damp dark river gravel near water,
+  // and accumulates crisp winter snow on upward-facing meadows & ledges!
+  terrainMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSnowAmount = terrainSeasonUniforms.uSnowAmount;
+    shader.vertexShader =
+      'varying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;\n' +
+      shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      /* glsl */ `
+      #include <worldpos_vertex>
+      vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vTerrainWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
+      `
+    );
+    shader.fragmentShader =
+      'uniform float uSnowAmount;\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;\n' +
+      shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      /* glsl */ `
+      #include <color_fragment>
+      // Multi-scale macro organic forest floor variation to eliminate repetitive tiling
+      float macroA = sin(vTerrainWorldPos.x * 0.085 + vTerrainWorldPos.z * 0.072)
+                   * cos(vTerrainWorldPos.x * 0.048 - vTerrainWorldPos.z * 0.095);
+      float macroB = sin(vTerrainWorldPos.x * 0.24 - vTerrainWorldPos.z * 0.19) * 0.5 + 0.5;
+      diffuseColor.rgb *= (0.88 + macroA * 0.14 + macroB * 0.08);
+
+      // Steep mountain walls transition naturally into dark mossy alpine granite cliffs
+      float slope = 1.0 - clamp(vTerrainWorldNorm.y, 0.0, 1.0);
+      float cliffMask = smoothstep(0.11, 0.34, slope);
+      float rockGrain = 0.82 + 0.32 * sin(vTerrainWorldPos.y * 2.4 + vTerrainWorldPos.x * 0.65)
+                             * cos(vTerrainWorldPos.z * 0.55 - vTerrainWorldPos.y * 1.4);
+      vec3 graniteCol = vec3(0.24, 0.25, 0.27) * rockGrain;
+      diffuseColor.rgb = mix(diffuseColor.rgb, graniteCol, cliffMask * 0.84);
+
+      // Damp dark riverbed gravel & wet shoreline band hugging the exact waterline (y = -0.26)
+      float wetBank = 1.0 - smoothstep(-0.34, 0.16, vTerrainWorldPos.y);
+      float bedPebble = 0.86 + 0.24 * sin(vTerrainWorldPos.x * 3.8 + vTerrainWorldPos.z * 3.1)
+                                    * cos(vTerrainWorldPos.z * 4.4 - vTerrainWorldPos.x * 2.7);
+      vec3 wetGravelCol = vec3(0.15, 0.18, 0.17) * bedPebble;
+      diffuseColor.rgb = mix(diffuseColor.rgb, wetGravelCol, wetBank * 0.68);
+
+      // Winter snow blanket accumulating on upward-facing meadows, banks & rock ledges above waterline
+      float snowNoise = sin(vTerrainWorldPos.x * 0.22 + vTerrainWorldPos.z * 0.18) * 0.12;
+      float snowMask = uSnowAmount
+                     * smoothstep(0.62, 0.88, vTerrainWorldNorm.y + snowNoise)
+                     * smoothstep(-0.08, 0.34, vTerrainWorldPos.y);
+      vec3 snowCol = mix(vec3(0.76, 0.84, 0.92), vec3(0.95, 0.98, 1.0), clamp(vTerrainWorldNorm.y, 0.0, 1.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, clamp(snowMask * 0.92, 0.0, 0.94));
+      `
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      /* glsl */ `
+      #include <roughnessmap_fragment>
+      // Glossy damp sheen on wet riverbanks just above & below the water edge
+      float wetSheen = (1.0 - smoothstep(-0.30, 0.14, vTerrainWorldPos.y))
+                     * smoothstep(-0.65, -0.26, vTerrainWorldPos.y);
+      roughnessFactor = mix(roughnessFactor, 0.28, wetSheen * 0.78);
+      `
+    );
+  };
 
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
@@ -293,27 +390,33 @@ export function createValleyWorld(
   disposables.push(terrainGeo, terrainMat);
 
   // =========================================================================
-  // 3. TRUE 3D FLOWING REFLECTIVE RIVER (Fresnel + Dual-Phase Waves + Click Ripples)
+  // 3. TRUE 3D FLOWING REFLECTIVE RIVER (Exact Terrain-Depth Shoreline Feathering)
   // =========================================================================
-  const riverSegZ = 180;
-  const riverSegX = 24;
+  const riverSegZ = 240;
+  const riverSegX = 52;
   const riverZStart = 36;
   const riverZEnd = -196;
   const riverGeo = new THREE.BufferGeometry();
   const rVerts: number[] = [];
-  const rUvs: number[] = [];
+  const rFlowPos: number[] = [];
+  const rDepths: number[] = [];
   const rIndices: number[] = [];
 
   for (let iz = 0; iz <= riverSegZ; iz++) {
     const vz = iz / riverSegZ;
     const z = THREE.MathUtils.lerp(riverZStart, riverZEnd, vz);
     const cx = riverCenterX(z);
-    const hw = riverHalfWidth(z) * 1.45;
+    // Extend comfortably past both banks so hardware depth + true depth feathering define the shore
+    const hw = riverHalfWidth(z) * 2.05;
     for (let ix = 0; ix <= riverSegX; ix++) {
       const vx = ix / riverSegX;
-      const x = cx + (vx - 0.5) * 2 * hw;
-      rVerts.push(x, -0.26, z);
-      rUvs.push(vx, vz * 22);
+      const acrossM = (vx - 0.5) * 2 * hw;
+      const x = cx + acrossM;
+      const terrainY = sampleTerrainMeshHeight(x, z);
+      const waterDepth = WATER_LEVEL - terrainY;
+      rVerts.push(x, WATER_LEVEL, z);
+      rFlowPos.push(acrossM, -z);
+      rDepths.push(waterDepth);
     }
   }
   for (let iz = 0; iz < riverSegZ; iz++) {
@@ -327,39 +430,46 @@ export function createValleyWorld(
     }
   }
   riverGeo.setAttribute('position', new THREE.Float32BufferAttribute(rVerts, 3));
-  riverGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rUvs, 2));
+  riverGeo.setAttribute('aFlowPos', new THREE.Float32BufferAttribute(rFlowPos, 2));
+  riverGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(rDepths, 1));
   riverGeo.setIndex(rIndices);
   riverGeo.computeVertexNormals();
 
   const riverUniforms = {
     uTime: { value: 0 },
-    uDeepColor: { value: new THREE.Color(initialFinish.waterDeepHex).lerp(new THREE.Color(0x0f3b4c), 0.45) },
-    uShallowColor: { value: new THREE.Color(0x2d7a7e).lerp(new THREE.Color(initialFinish.waterGlowHex), 0.35) },
-    uSkyReflect: { value: new THREE.Color(initialFinish.skyHorizonHex) },
+    uDeepColor: { value: new THREE.Color(initialFinish.waterDeepHex) },
+    uShallowColor: { value: new THREE.Color(initialFinish.waterGlowHex) },
+    uSkyReflect: { value: new THREE.Color(initialFinish.skyHorizonHex).lerp(new THREE.Color(0x98bdd6), 0.42) },
     uAccentColor: { value: new THREE.Color(initialFinish.accentHex) },
     uFogColor: { value: new THREE.Color(initialFinish.fogHex) },
-    uFogDensity: { value: 0.0064 },
-    uRipplePos: { value: new THREE.Vector3(0, -0.26, -10) },
+    uFogDensity: { value: 0.0056 },
+    uRipplePos: { value: new THREE.Vector3(0, WATER_LEVEL, -10) },
     uRippleTime: { value: 15.0 },
     uMagic: { value: 0.3 },
   };
 
   const riverMat = new THREE.ShaderMaterial({
     transparent: true,
-    depthWrite: true,
-    side: THREE.DoubleSide,
+    depthWrite: false,
+    side: THREE.FrontSide,
     uniforms: riverUniforms,
     vertexShader: /* glsl */ `
       uniform float uTime;
-      varying vec2 vUv;
+      attribute vec2 aFlowPos;
+      attribute float aDepth;
+      varying vec2 vFlowPos;
+      varying float vDepth;
       varying vec3 vWorldPos;
 
       void main() {
-        vUv = uv;
+        vFlowPos = aFlowPos;
+        vDepth = aDepth;
         vec3 p = position;
-        // Gentle real 3D flowing water surface undulation
-        p.y += sin(p.z * 0.72 - uTime * 2.3 + p.x * 0.45) * 0.032
-             + cos(p.z * 1.35 - uTime * 3.1 - p.x * 0.75) * 0.016;
+        // Dampen vertical wave height smoothly to 0 at the shoreline so water never clips or saws into banks
+        float shoreCalm = smoothstep(0.0, 0.58, aDepth);
+        float wave = (sin(aFlowPos.y * 0.85 + uTime * 2.2 + aFlowPos.x * 0.55) * 0.022
+                    + cos(aFlowPos.y * 1.65 + uTime * 2.9 - aFlowPos.x * 0.95) * 0.011) * shoreCalm;
+        p.y += wave;
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -377,7 +487,8 @@ export function createValleyWorld(
       uniform float uRippleTime;
       uniform float uMagic;
 
-      varying vec2 vUv;
+      varying vec2 vFlowPos;
+      varying float vDepth;
       varying vec3 vWorldPos;
 
       float hash(vec2 p) {
@@ -409,55 +520,77 @@ export function createValleyWorld(
       }
 
       void main() {
-        // Dual-phase smooth downstream current flow (flows clearly toward +Z viewer)
-        vec2 flowUvA = vec2(vUv.x * 7.2, vUv.y * 2.3 - uTime * 0.95);
-        vec2 flowUvB = vec2(vUv.x * 13.5 + 1.8, vUv.y * 4.1 - uTime * 1.48);
+        // Cleanly discard dry under-bank skirt; depth-feathering handles the shoreline seamlessly
+        if (vDepth <= 0.002) discard;
+        float depth = vDepth;
 
-        float h0 = fbm(flowUvA) * 0.62 + fbm(flowUvB) * 0.38;
-        float hx = fbm(flowUvA + vec2(0.08, 0.0)) * 0.62 + fbm(flowUvB + vec2(0.08, 0.0)) * 0.38;
-        float hz = fbm(flowUvA + vec2(0.0, 0.08)) * 0.62 + fbm(flowUvB + vec2(0.0, 0.08)) * 0.38;
-        vec3 N = normalize(vec3((h0 - hx) * 3.1, 1.0, (h0 - hz) * 3.1));
+        // Isotropic meter-scale river current flowing downstream from northern mountains (+Z)
+        vec2 flowUvA = vec2(vFlowPos.x * 0.62, vFlowPos.y * 0.36 + uTime * 0.72);
+        vec2 flowUvB = vec2(vFlowPos.x * 1.28 + 2.4, vFlowPos.y * 0.78 + uTime * 1.18);
+
+        float h0 = fbm(flowUvA) * 0.58 + fbm(flowUvB) * 0.42;
+        float hx = fbm(flowUvA + vec2(0.06, 0.0)) * 0.58 + fbm(flowUvB + vec2(0.06, 0.0)) * 0.42;
+        float hz = fbm(flowUvA + vec2(0.0, 0.06)) * 0.58 + fbm(flowUvB + vec2(0.0, 0.06)) * 0.42;
+
+        // Calmer micro-ripples in very shallow water near the banks, livelier current mid-stream
+        float rippleAmp = mix(1.4, 3.2, smoothstep(0.0, 0.65, depth));
+        vec3 N = normalize(vec3((h0 - hx) * rippleAmp, 1.0, (h0 - hz) * rippleAmp));
 
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.8);
+        float ndv = max(0.0, dot(N, V));
+        float fresnel = pow(1.0 - ndv, 3.4);
 
-        // Luminous emerald-teal riverbanks transitioning into rich deep sapphire river channel
-        float bankEdge = abs(vUv.x - 0.5) * 2.0;
-        vec3 waterCol = mix(uDeepColor, uShallowColor, smoothstep(0.35, 0.88, bankEdge));
+        // True Beer-Lambert depth absorption: clear aqua shallows -> deep alpine sapphire-teal
+        float deepFactor = smoothstep(0.10, 1.38, depth);
+        float shallowFactor = 1.0 - smoothstep(0.04, 0.62, depth);
+        vec3 waterCol = mix(uShallowColor, uDeepColor, deepFactor);
 
-        // Subtle shimmering underwater caustic highlight ribbons
-        float caustic = smoothstep(0.54, 0.82, fbm(vec2(vUv.x * 14.0, vUv.y * 4.2 - uTime * 1.15)));
-        waterCol += vec3(0.16, 0.34, 0.38) * caustic * 0.45;
+        // Sunlit emerald-aqua refracted caustics visible through crystal-clear shallow margins
+        float caustic = smoothstep(0.56, 0.84, fbm(vec2(vFlowPos.x * 1.05, vFlowPos.y * 0.62 + uTime * 0.82)));
+        waterCol += vec3(0.14, 0.34, 0.38) * caustic * (0.25 + shallowFactor * 0.48) * smoothstep(0.02, 0.16, depth);
 
-        // Crisp sky & golden-hour sunset Fresnel mirror reflections
-        vec3 reflCol = mix(uSkyReflect * 1.05, uAccentColor * 1.22, 0.44 + 0.32 * sin(h0 * 4.2));
-        waterCol = mix(waterCol, reflCol, clamp(0.24 + fresnel * 0.72, 0.0, 0.92));
+        // Clean cool atmospheric sky mirror reflection (gentler in thin shoreline film)
+        vec3 coolSky = mix(uSkyReflect, vec3(0.68, 0.82, 0.92), 0.38);
+        float reflectStrength = clamp((0.12 + fresnel * 0.66) * mix(0.42, 1.0, smoothstep(0.0, 0.45, depth)), 0.0, 0.80);
+        waterCol = mix(waterCol, coolSky, reflectStrength);
 
-        // Sparkling flowing sunlight & moonlight specular glints on wave crests
-        vec3 sunDir = normalize(vec3(-0.22, 0.28, -0.94));
+        // Crisp sparkling sunlight specular highlights dancing on wave crests
+        vec3 sunDir = normalize(vec3(-0.24, 0.36, -0.90));
         vec3 H = normalize(sunDir + V);
-        float spec = pow(max(0.0, dot(N, H)), 46.0);
-        float broadSpec = pow(max(0.0, dot(N, H)), 14.0);
-        waterCol += mix(uAccentColor, vec3(1.0, 0.96, 0.86), 0.62) * (spec * 1.55 + broadSpec * 0.25);
+        float specSharp = pow(max(0.0, dot(N, H)), 110.0);
+        float specSoft = pow(max(0.0, dot(N, H)), 24.0);
+        vec3 glintCol = mix(vec3(0.96, 0.98, 1.0), uAccentColor, 0.25);
+        waterCol += glintCol * (specSharp * 1.95 + specSoft * 0.20) * smoothstep(0.02, 0.22, depth);
 
-        // Soft animated river current foam ribbons along banks & mid-stream eddies
-        float foamNoise = fbm(vec2(vUv.x * 16.0, vUv.y * 4.8 - uTime * 1.25));
-        float bankFoam = smoothstep(0.64, 0.94, bankEdge) * smoothstep(0.42, 0.76, foamNoise);
-        float streamStreak = smoothstep(0.68, 0.88, foamNoise) * (1.0 - bankEdge * 0.5) * 0.18;
-        waterCol = mix(waterCol, vec3(0.84, 0.92, 0.95), clamp(bankFoam * 0.45 + streamStreak, 0.0, 0.55));
+        // Natural delicate foaming ripples lapping organically along the true shoreline & bridge piers
+        float foamNoise = fbm(vec2(vFlowPos.x * 1.35, vFlowPos.y * 0.85 + uTime * 0.95));
+        float lapRipple = sin(depth * 22.0 - uTime * 2.4 + foamNoise * 5.0) * 0.5 + 0.5;
+        float shoreBand = (1.0 - smoothstep(0.05, 0.36, depth)) * smoothstep(0.015, 0.075, depth);
+        float kissLine = (1.0 - smoothstep(0.02, 0.13, depth)) * smoothstep(0.006, 0.038, depth);
+        float bankFoam = shoreBand * smoothstep(0.46, 0.80, foamNoise * 0.68 + lapRipple * 0.42) * 0.44
+                       + kissLine * smoothstep(0.36, 0.72, foamNoise) * 0.38;
+        float bridgeWake = exp(-pow((vWorldPos.z + 128.0) * 0.28, 2.0))
+                         * smoothstep(0.18, 0.55, depth)
+                         * smoothstep(0.46, 0.78, foamNoise) * 0.48;
+        float streamStreak = smoothstep(0.72, 0.90, foamNoise) * deepFactor * 0.16;
+        float totalFoam = clamp(bankFoam + bridgeWake + streamStreak, 0.0, 0.68);
+        waterCol = mix(waterCol, vec3(0.91, 0.95, 0.98), totalFoam);
 
         // Interactive 3D click golden shockwave ripple ring
         float rDist = length(vWorldPos.xz - uRipplePos.xz);
         float rRad = uRippleTime * 6.5;
         float rRing = exp(-pow((rDist - rRad) * 1.45, 2.0)) * exp(-uRippleTime * 1.35);
-        waterCol += mix(uAccentColor, vec3(1.0, 0.94, 0.75), 0.5) * rRing * (1.05 + uMagic * 0.5);
+        waterCol += mix(uAccentColor, vec3(1.0, 0.96, 0.82), 0.55) * rRing * (1.05 + uMagic * 0.5);
 
         // Match exact scene FogExp2 distance blend
         float camDist = length(cameraPosition - vWorldPos);
         float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
         waterCol = mix(waterCol, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
-        float alpha = 0.94 * (1.0 - smoothstep(0.90, 1.0, bankEdge));
+        // Seamless crystal shoreline feathering: fades smoothly to 0 at depth = 0, deepens mid-channel
+        float shoreFeather = smoothstep(0.0, 0.24, depth);
+        float bodyAlpha = mix(0.32, 0.90, smoothstep(0.0, 1.05, depth));
+        float alpha = clamp((bodyAlpha + fresnel * 0.22 + totalFoam * 0.34) * shoreFeather, 0.0, 0.94);
         gl_FragColor = vec4(waterCol, alpha);
       }
     `,
@@ -511,20 +644,20 @@ export function createValleyWorld(
     };
   };
 
-  // Build 3 realistic recursive branching tree archetypes (2 distinct oaks + 1 Norway spruce)
+  // Build 3 realistic recursive branching tree archetypes (2 distinct lush oaks + 1 Norway spruce)
   const oakArchA = buildBroadleafTreeArchetype(11401, {
     trunkHeight: 3.5,
     trunkRadius: 0.39,
-    crownSpread: 3.65,
+    crownSpread: 3.75,
     primaryLimbs: 6,
-    sprigScale: 1.05,
+    sprigScale: 1.22,
   });
   const oakArchB = buildBroadleafTreeArchetype(28917, {
     trunkHeight: 3.85,
     trunkRadius: 0.36,
-    crownSpread: 3.4,
+    crownSpread: 3.5,
     primaryLimbs: 5,
-    sprigScale: 1.0,
+    sprigScale: 1.16,
   });
   const spruceArch = buildSpruceTreeArchetype(49203);
   const shrubGeo = buildLeafyShrubArchetype(77421);
@@ -542,11 +675,12 @@ export function createValleyWorld(
     map: pbr.oakSprig.albedo,
     normalMap: pbr.oakSprig.normal,
     normalScale: new THREE.Vector2(1.25, 1.25),
-    alphaTest: 0.42,
+    alphaTest: 0.28,
     side: THREE.DoubleSide,
     roughness: 0.68,
     metalness: 0.02,
     vertexColors: true,
+    color: initialFinish.oakTintHex,
   });
   applyWindToMaterial(oakLeafMat, true);
 
@@ -554,15 +688,16 @@ export function createValleyWorld(
     map: pbr.pineSprig.albedo,
     normalMap: pbr.pineSprig.normal,
     normalScale: new THREE.Vector2(1.3, 1.3),
-    alphaTest: 0.4,
+    alphaTest: 0.28,
     side: THREE.DoubleSide,
     roughness: 0.74,
     metalness: 0.02,
     vertexColors: true,
+    color: initialFinish.pineTintHex,
   });
   applyWindToMaterial(pineLeafMat, true);
 
-  // Place realistic trees outside the river channel & landmark clearings
+  // Place realistic trees outside the river channel, landmark clearings, and bridge camera corridor
   const treeList: {
     x: number;
     y: number;
@@ -573,7 +708,7 @@ export function createValleyWorld(
     rot: number;
   }[] = [];
 
-  for (let i = 0; i < 290 && treeList.length < 138; i++) {
+  for (let i = 0; i < 310 && treeList.length < 138; i++) {
     const z = 24 - rand() * 202;
     const rx = riverCenterX(z);
     const rw = riverHalfWidth(z);
@@ -587,6 +722,13 @@ export function createValleyWorld(
         blocked = true;
         break;
       }
+    }
+    // Keep the 35m Lantern Bridge approaches and cinematic camera sightline 100% clear of branches
+    if (Math.abs(z + 128) < 9.5 && Math.abs(x - riverCenterX(-128)) < 21.0) {
+      blocked = true;
+    }
+    if (z > -126 && z < -102 && Math.abs(x - (riverCenterX(-128) - 8.2)) < 7.5) {
+      blocked = true;
     }
     if (blocked) continue;
 
@@ -715,6 +857,7 @@ export function createValleyWorld(
     side: THREE.DoubleSide,
     roughness: 0.72,
     metalness: 0.02,
+    color: initialFinish.grassTintHex,
   });
   applyWindToMaterial(grassMat, false);
 
@@ -761,16 +904,20 @@ export function createValleyWorld(
     const y = groundHeightAt(x, z);
     if (y < -0.06 || y > 9.0) continue;
 
-    // Keep immediate center of campfire/forge/portal platforms clear of tall grass
+    // Keep immediate center of campfire/tent/forge/portal platforms clear of tall grass
     let inPlatformCore = false;
     for (let cIdx = 0; cIdx < LANDMARK_CLEARINGS.length; cIdx++) {
       if (cIdx === 5) continue;
       const c = LANDMARK_CLEARINGS[cIdx];
-      const coreR = cIdx === 0 ? 2.6 : cIdx === 2 ? 4.8 : cIdx === 6 ? 6.2 : 3.2;
+      const coreR = cIdx === 0 ? 4.4 : cIdx === 2 ? 4.8 : cIdx === 6 ? 6.2 : 3.2;
       if (Math.hypot(x - c.x, z - c.z) < coreR) {
         inPlatformCore = true;
         break;
       }
+    }
+    // Keep the entire pavilion tent rug floor & entry clearing free of poking grass blades
+    if (Math.hypot(x - -9.5, z - -7.2) < 3.6) {
+      inPlatformCore = true;
     }
     if (inPlatformCore) continue;
 
@@ -795,6 +942,51 @@ export function createValleyWorld(
   grassMesh.instanceMatrix.needsUpdate = true;
   if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
   group.add(grassMesh);
+
+  // 4C. Natural Swaying 3D Riverside Sedge & Reed Tufts hugging the wet waterline
+  const reedTotal = 420;
+  const reedMesh = new THREE.InstancedMesh(grassTuftGeo, grassMat, reedTotal);
+  reedMesh.receiveShadow = true;
+  const reedPalette = [0x88ab66, 0x6f9454, 0x9ab46a, 0x60824a, 0x7e9e5c];
+  let reedIdx = 0;
+  for (let attempt = 0; attempt < 1800 && reedIdx < reedTotal; attempt++) {
+    const z = 18 - rand() * 192;
+    const rx = riverCenterX(z);
+    const rw = riverHalfWidth(z);
+    const side = rand() > 0.5 ? 1 : -1;
+    // Sample tightly across the organic shoreline zone
+    const x = rx + side * (rw * (0.86 + rand() * 0.68));
+    // Keep bridge piers and River Camp foreground view clear
+    if (Math.abs(z + 128) < 6.5) continue;
+    if (z > -10 && z < 3 && x < 2.2 && x > -11.5) continue;
+
+    const y = sampleTerrainMeshHeight(x, z);
+    // Grow specifically in the damp shoreline transition band around WATER_LEVEL (-0.26)
+    if (y < WATER_LEVEL - 0.14 || y > WATER_LEVEL + 0.36) continue;
+
+    // Clump naturally in small organic riverside clusters
+    const clusterN = 2 + Math.floor(rand() * 3);
+    for (let k = 0; k < clusterN && reedIdx < reedTotal; k++) {
+      const cx = x + (rand() - 0.5) * 0.85;
+      const cz = z + (rand() - 0.5) * 0.85;
+      const cy = sampleTerrainMeshHeight(cx, cz);
+      if (cy < WATER_LEVEL - 0.18 || cy > WATER_LEVEL + 0.40) continue;
+
+      dummy.position.set(cx, cy - 0.04, cz);
+      dummy.rotation.set((rand() - 0.5) * 0.16, rand() * Math.PI * 2, (rand() - 0.5) * 0.16);
+      const rScale = 1.15 + rand() * 0.95;
+      dummy.scale.set(rScale * 0.72, rScale * (1.35 + rand() * 0.65), rScale * 0.72);
+      dummy.updateMatrix();
+      reedMesh.setMatrixAt(reedIdx, dummy.matrix);
+      instCol.setHex(reedPalette[Math.floor(rand() * reedPalette.length)]);
+      reedMesh.setColorAt(reedIdx, instCol);
+      reedIdx++;
+    }
+  }
+  reedMesh.count = reedIdx;
+  reedMesh.instanceMatrix.needsUpdate = true;
+  if (reedMesh.instanceColor) reedMesh.instanceColor.needsUpdate = true;
+  group.add(reedMesh);
 
   disposables.push(
     oakArchA.woodGeo,
@@ -842,20 +1034,27 @@ export function createValleyWorld(
   boulderMesh.castShadow = true;
   boulderMesh.receiveShadow = true;
 
-  for (let i = 0; i < boulderCount; i++) {
+  let boulderIdx = 0;
+  for (let i = 0; i < boulderCount * 2 && boulderIdx < boulderCount; i++) {
     const z = 18 - rand() * 190;
     const rx = riverCenterX(z);
     const rw = riverHalfWidth(z);
     const side = i % 2 === 0 ? -1 : 1;
     const x = rx + side * (rw * (0.94 + rand() * 0.42));
+
+    // Keep River Camp foreground sightline & tent clearing unobstructed by giant boulders
+    if (z > -10 && z < 4 && x < 2.5 && x > -12.5) continue;
+
     const y = groundHeightAt(x, z);
     const sc = 0.55 + rand() * 1.35;
     dummy.position.set(x, y - sc * 0.24, z);
     dummy.rotation.set(rand() * 0.5, rand() * Math.PI * 2, rand() * 0.5);
     dummy.scale.set(sc * (0.9 + rand() * 0.5), sc * (0.7 + rand() * 0.4), sc * (0.9 + rand() * 0.5));
     dummy.updateMatrix();
-    boulderMesh.setMatrixAt(i, dummy.matrix);
+    boulderMesh.setMatrixAt(boulderIdx, dummy.matrix);
+    boulderIdx++;
   }
+  boulderMesh.count = boulderIdx;
   boulderMesh.instanceMatrix.needsUpdate = true;
   group.add(boulderMesh);
   disposables.push(boulderGeo, boulderMat);
@@ -1013,6 +1212,7 @@ export function createValleyWorld(
     side: THREE.DoubleSide,
     roughness: 0.78,
     metalness: 0.02,
+    color: initialFinish.grassTintHex,
   });
   applyWindToMaterial(fernMat);
 
@@ -1156,6 +1356,7 @@ export function createValleyWorld(
     side: THREE.DoubleSide,
     roughness: 0.66,
     metalness: 0.04,
+    color: initialFinish.fallenLeafTintHex,
   });
   // Subtle GPU-driven wind rustle so fallen 3D leaves quiver & lift in passing breezes
   groundedLeafMat.onBeforeCompile = (shader) => {
@@ -1261,6 +1462,7 @@ export function createValleyWorld(
     side: THREE.DoubleSide,
     roughness: 0.72,
     metalness: 0.02,
+    color: initialFinish.airborneTintHex,
   });
 
   const leafCount = 150;
@@ -1455,11 +1657,91 @@ export function createValleyWorld(
   group.add(valleyParticles);
   disposables.push(pGeo, pMat);
 
-  // Target atmosphere colors for silky transitions
+  // =========================================================================
+  // 11. 3D DRIFTING WINTER SNOWFALL PARTICLES (Active in Winter Season!)
+  // =========================================================================
+  const snowCount = 650;
+  const snowPositions = new Float32Array(snowCount * 3);
+  const snowSeeds = new Float32Array(snowCount * 3);
+  for (let i = 0; i < snowCount; i++) {
+    const z = 22 - rand() * 204;
+    const x = riverCenterX(z) + (rand() - 0.5) * 48;
+    const y = 1.0 + rand() * 19.0;
+    snowPositions[i * 3] = x;
+    snowPositions[i * 3 + 1] = y;
+    snowPositions[i * 3 + 2] = z;
+    snowSeeds[i * 3] = rand();
+    snowSeeds[i * 3 + 1] = 0.65 + rand() * 0.95;
+    snowSeeds[i * 3 + 2] = rand() * Math.PI * 2;
+  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+  snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeeds, 3));
+
+  const snowUniforms = {
+    uTime: { value: 0 },
+    uSnowOpacity: { value: initialFinish.snowAmount },
+  };
+  const snowMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: snowUniforms,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      attribute vec3 aSeed;
+      varying float vAlpha;
+      void main() {
+        vec3 p = position;
+        float fallSpeed = 1.15 * aSeed.y;
+        p.y = mod(p.y - uTime * fallSpeed + aSeed.x * 20.0, 20.0) - 0.4;
+        p.x += sin(uTime * 0.75 * aSeed.y + aSeed.z) * 1.45;
+        p.z += cos(uTime * 0.58 * aSeed.y + aSeed.z * 1.3) * 1.1;
+        vAlpha = smoothstep(0.0, 1.8, p.y + 0.4) * smoothstep(20.0, 17.5, p.y + 0.4);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp((52.0 * (0.65 + aSeed.x * 0.65)) / max(1.0, -mv.z), 2.0, 9.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uSnowOpacity;
+      varying float vAlpha;
+      void main() {
+        if (uSnowOpacity < 0.01) discard;
+        float d = length(gl_PointCoord - 0.5);
+        if (d > 0.5) discard;
+        float soft = smoothstep(0.5, 0.08, d);
+        gl_FragColor = vec4(0.94, 0.97, 1.0, soft * vAlpha * uSnowOpacity * 0.92);
+      }
+    `,
+  });
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  snowPoints.frustumCulled = false;
+  group.add(snowPoints);
+  disposables.push(snowGeo, snowMat);
+
+  // Target atmosphere & seasonal material colors for silky transitions
   const targetTop = new THREE.Color(initialFinish.skyZenithHex);
   const targetHorizon = new THREE.Color(initialFinish.skyHorizonHex);
   const targetAccent = new THREE.Color(initialFinish.accentHex);
   const targetFog = new THREE.Color(initialFinish.fogHex);
+  const targetWaterDeep = new THREE.Color(initialFinish.waterDeepHex);
+  const targetWaterShallow = new THREE.Color(initialFinish.waterGlowHex);
+  const targetWaterSky = new THREE.Color(initialFinish.skyHorizonHex).lerp(
+    new THREE.Color(0x98bdd6),
+    0.42
+  );
+  const targetOakTint = new THREE.Color(initialFinish.oakTintHex);
+  const targetPineTint = new THREE.Color(initialFinish.pineTintHex);
+  const targetGrassTint = new THREE.Color(initialFinish.grassTintHex);
+  const targetGroundTint = new THREE.Color(initialFinish.groundTintHex);
+  const targetFallenLeafTint = new THREE.Color(initialFinish.fallenLeafTintHex);
+  const targetAirborneTint = new THREE.Color(initialFinish.airborneTintHex);
+  const targetStoneFrost = new THREE.Color(0xffffff).lerp(
+    new THREE.Color(0xdceaf6),
+    initialFinish.snowAmount * 0.38
+  );
+  const mistTintTarget = new THREE.Color();
+  let targetSnowAmount = initialFinish.snowAmount;
 
   return {
     group,
@@ -1476,11 +1758,22 @@ export function createValleyWorld(
       targetHorizon.setHex(finish.skyHorizonHex);
       targetAccent.setHex(finish.accentHex);
       targetFog.setHex(finish.fogHex);
+      targetWaterDeep.setHex(finish.waterDeepHex);
+      targetWaterShallow.setHex(finish.waterGlowHex);
+      targetWaterSky.setHex(finish.skyHorizonHex).lerp(new THREE.Color(0x98bdd6), 0.42);
+      targetOakTint.setHex(finish.oakTintHex);
+      targetPineTint.setHex(finish.pineTintHex);
+      targetGrassTint.setHex(finish.grassTintHex);
+      targetGroundTint.setHex(finish.groundTintHex);
+      targetFallenLeafTint.setHex(finish.fallenLeafTintHex);
+      targetAirborneTint.setHex(finish.airborneTintHex);
+      targetStoneFrost.setHex(0xffffff).lerp(new THREE.Color(0xdceaf6), finish.snowAmount * 0.38);
+      targetSnowAmount = finish.snowAmount;
     },
 
     update({ elapsed, delta, cameraPos, magicIntensity, reducedMotion }) {
       const t = reducedMotion ? elapsed * 0.18 : elapsed;
-      const lerpAlpha = 1 - Math.exp(-3.4 * delta);
+      const lerpAlpha = 1 - Math.exp(-3.2 * delta);
 
       skyUniforms.uTime.value = t;
       skyUniforms.uTopColor.value.lerp(targetTop, lerpAlpha);
@@ -1490,20 +1783,43 @@ export function createValleyWorld(
       skyDome.position.set(cameraPos.x * 0.5, 0, cameraPos.z);
 
       riverUniforms.uTime.value = t;
-      riverUniforms.uSkyReflect.value.lerp(targetHorizon, lerpAlpha);
+      riverUniforms.uDeepColor.value.lerp(targetWaterDeep, lerpAlpha);
+      riverUniforms.uShallowColor.value.lerp(targetWaterShallow, lerpAlpha);
+      riverUniforms.uSkyReflect.value.lerp(targetWaterSky, lerpAlpha);
       riverUniforms.uAccentColor.value.lerp(targetAccent, lerpAlpha);
       riverUniforms.uFogColor.value.lerp(targetFog, lerpAlpha);
       riverUniforms.uRippleTime.value = Math.min(20, riverUniforms.uRippleTime.value + delta);
       riverUniforms.uMagic.value = magicIntensity;
 
+      // Smoothly transition all seasonal foliage, meadow grass, terrain snow & stone frost
+      oakLeafMat.color.lerp(targetOakTint, lerpAlpha);
+      pineLeafMat.color.lerp(targetPineTint, lerpAlpha);
+      grassMat.color.lerp(targetGrassTint, lerpAlpha);
+      fernMat.color.lerp(targetGrassTint, lerpAlpha);
+      terrainMat.color.lerp(targetGroundTint, lerpAlpha);
+      groundedLeafMat.color.lerp(targetFallenLeafTint, lerpAlpha);
+      airborneLeafMat.color.lerp(targetAirborneTint, lerpAlpha);
+      boulderMat.color.lerp(targetStoneFrost, lerpAlpha);
+      pebbleMat.color.lerp(targetStoneFrost, lerpAlpha);
+
+      terrainSeasonUniforms.uSnowAmount.value = THREE.MathUtils.lerp(
+        terrainSeasonUniforms.uSnowAmount.value,
+        targetSnowAmount,
+        lerpAlpha
+      );
+      snowUniforms.uTime.value = t;
+      snowUniforms.uSnowOpacity.value = terrainSeasonUniforms.uSnowAmount.value;
+      snowPoints.visible = snowUniforms.uSnowOpacity.value > 0.01;
+
       windUniforms.uTime.value = t;
       windUniforms.uStrength.value = 0.75 + magicIntensity * 0.65;
 
       mistUniforms.uTime.value = t;
-      mistUniforms.uColor.value.copy(skyUniforms.uFogColor.value).lerp(new THREE.Color(0xcbd8e6), 0.3);
-      mistUniforms.uOpacity.value = 0.18 + magicIntensity * 0.14;
+      mistTintTarget.copy(skyUniforms.uFogColor.value).lerp(new THREE.Color(0xcbd8e6), 0.35);
+      mistUniforms.uColor.value.copy(mistTintTarget);
+      mistUniforms.uOpacity.value = 0.16 + magicIntensity * 0.12;
 
-      // Animate 3D drifting oak leaves
+      // Animate 3D drifting seasonal leaves / spring blossoms
       for (let i = 0; i < leafCount; i++) {
         const ld = leafData[i];
         const fallFrac = (ld.phase / (Math.PI * 2) + t * ld.speed * 0.14) % 1;

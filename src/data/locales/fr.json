@@ -45,8 +45,8 @@
       "nextStepAria": "Étape suivante",
       "intensityLabel": "Intensité",
       "intensityAria": "Intensité lumineuse et effets de la scène",
-      "atmosphereLabel": "Ambiance",
-      "atmosphereAria": "Ambiance {label}",
+      "atmosphereLabel": "Saison",
+      "atmosphereAria": "Saison {label}",
       "audioActive": "Audio actif",
       "audioInactive": "Audio"
     },
@@ -87,9 +87,10 @@
     "label": "Accueil"
   },
   "finishes": {
-    "coast-dusk": "Crépuscule de la Côte",
-    "moonrise": "Clair de Lune",
-    "avernus-dawn": "Aube d’Avernus"
+    "spring": "Printemps",
+    "summer": "Été",
+    "autumn": "Automne",
+    "winter": "Hiver"
   },
   "cameraPresets": {
     "camp": "Campement",

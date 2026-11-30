@@ -36,6 +36,12 @@ export interface FantasyPbrLibrary {
   parchmentPage: THREE.CanvasTexture;
   roseWindow: THREE.CanvasTexture;
   runeCircle: THREE.CanvasTexture;
+  tentCanvas: THREE.CanvasTexture;
+  campRug: THREE.CanvasTexture;
+  tacticalMap: THREE.CanvasTexture;
+  cathedralDoor: PbrMaterialSet;
+  d20Albedo: THREE.CanvasTexture;
+  d20Emissive: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -60,7 +66,7 @@ function buildDerivedMapsFromImage(
   minRough: number,
   maxRough: number
 ): void {
-  const size = 512;
+  const size = normalCanvas.width;
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = size;
   srcCanvas.height = size;
@@ -68,7 +74,6 @@ function buildDerivedMapsFromImage(
   sCtx.drawImage(img, 0, 0, size, size);
   const srcData = sCtx.getImageData(0, 0, size, size).data;
 
-  // Luminance height field
   const h = new Float32Array(size * size);
   for (let i = 0; i < size * size; i++) {
     const r = srcData[i * 4] / 255;
@@ -77,14 +82,12 @@ function buildDerivedMapsFromImage(
     h[i] = r * 0.299 + g * 0.587 + b * 0.114;
   }
 
-  normalCanvas.width = size;
-  normalCanvas.height = size;
+  // IMPORTANT: Never reassign normalCanvas.width / roughCanvas.width after
+  // THREE.CanvasTexture is created, because WebGL2 texStorage2D locks initial size!
   const nCtx = normalCanvas.getContext('2d')!;
   const nImg = nCtx.createImageData(size, size);
   const nOut = nImg.data;
 
-  roughCanvas.width = size;
-  roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
   const rImg = rCtx.createImageData(size, size);
   const rOut = rImg.data;
@@ -108,7 +111,6 @@ function buildDerivedMapsFromImage(
       const b = sample(x, y + 1);
       const br = sample(x + 1, y + 1);
 
-      // 3x3 Sobel derivatives
       const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
       const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
       const dz = 1.0;
@@ -119,7 +121,6 @@ function buildDerivedMapsFromImage(
       nOut[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
       nOut[idx + 3] = 255;
 
-      // Darker crevices are rougher; raised peaks catch crisp light
       const roughVal = Math.round(
         THREE.MathUtils.clamp(maxRough - c * (maxRough - minRough), 0, 1) * 255
       );
@@ -134,13 +135,13 @@ function buildDerivedMapsFromImage(
   rCtx.putImageData(rImg, 0, 0);
 }
 
-function createPlaceholderCanvas(fill: string): HTMLCanvasElement {
+function createPlaceholderCanvas(fill: string, size = 512): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 4;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = fill;
-  ctx.fillRect(0, 0, 4, 4);
+  ctx.fillRect(0, 0, size, size);
   return c;
 }
 
@@ -155,8 +156,9 @@ function loadPbrSet(
   maxRough: number,
   disposables: { dispose: () => void }[]
 ): PbrMaterialSet {
-  const normalCanvas = createPlaceholderCanvas('rgb(128,128,255)');
-  const roughCanvas = createPlaceholderCanvas('rgb(190,190,190)');
+  // Allocate at final 512x512 upfront so WebGL2 texStorage2D accepts live Sobel updates
+  const normalCanvas = createPlaceholderCanvas('rgb(128,128,255)', 512);
+  const roughCanvas = createPlaceholderCanvas('rgb(195,195,195)', 512);
 
   const normal = new THREE.CanvasTexture(normalCanvas);
   normal.wrapS = THREE.RepeatWrapping;
@@ -199,6 +201,7 @@ function loadPbrSet(
  * Converts a studio white-background botanical branch photograph into a razor-sharp
  * transparent RGBA cutout texture + Sobel normal map, with white-matte un-premultiplication
  * and multi-pass RGB color dilation into transparent pixels so mipmaps NEVER get white halos.
+ * Crucially allocates 512x512 upfront so WebGL2 texStorage2D never rejects the async upload!
  */
 function loadAlphaKeyedFoliageSet(
   url: string,
@@ -207,10 +210,30 @@ function loadAlphaKeyedFoliageSet(
   normalStrength: number,
   disposables: { dispose: () => void }[]
 ): IsolatedFoliageSet {
+  const size = 512;
   const albedoCanvas = document.createElement('canvas');
-  albedoCanvas.width = 4;
-  albedoCanvas.height = 4;
-  const normalCanvas = createPlaceholderCanvas('rgb(128,128,255)');
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const initCtx = albedoCanvas.getContext('2d')!;
+  // Pre-paint a clean botanical sprig fallback on frame 0 so trees are never bald while loading
+  initCtx.clearRect(0, 0, size, size);
+  initCtx.strokeStyle = '#3b2c1e';
+  initCtx.lineWidth = 8;
+  initCtx.beginPath();
+  initCtx.moveTo(size * 0.5, size * 0.96);
+  initCtx.lineTo(size * 0.5, size * 0.18);
+  initCtx.stroke();
+  initCtx.fillStyle = `rgb(${fallbackRgb[0]}, ${fallbackRgb[1]}, ${fallbackRgb[2]})`;
+  for (let i = 0; i < 14; i++) {
+    const t = i / 13;
+    const lx = size * (0.5 + Math.sin(i * 2.1) * (0.28 - t * 0.12));
+    const ly = size * (0.82 - t * 0.68);
+    initCtx.beginPath();
+    initCtx.ellipse(lx, ly, 42, 24, (i % 2 === 0 ? -0.5 : 0.5), 0, Math.PI * 2);
+    initCtx.fill();
+  }
+
+  const normalCanvas = createPlaceholderCanvas('rgb(128,128,255)', size);
 
   const albedo = new THREE.CanvasTexture(albedoCanvas);
   albedo.colorSpace = THREE.SRGBColorSpace;
@@ -220,12 +243,9 @@ function loadAlphaKeyedFoliageSet(
   normal.anisotropy = aniso;
 
   const img = new Image();
-  img.crossOrigin = 'anonymous';
   img.onload = () => {
-    const size = 512;
-    albedoCanvas.width = size;
-    albedoCanvas.height = size;
     const ctx = albedoCanvas.getContext('2d')!;
+    ctx.clearRect(0, 0, size, size);
     ctx.drawImage(img, 0, 0, size, size);
     const imgData = ctx.getImageData(0, 0, size, size);
     const data = imgData.data;
@@ -234,7 +254,7 @@ function loadAlphaKeyedFoliageSet(
     const lum = new Float32Array(total);
     const alphaArr = new Uint8Array(total);
 
-    // Step 1: White-background chroma & luminance alpha extraction + edge defringing
+    // Step 1: Crisp white-background chroma & luminance alpha extraction + edge defringing
     for (let i = 0; i < total; i++) {
       const idx = i * 4;
       const r = data[idx];
@@ -243,18 +263,17 @@ function loadAlphaKeyedFoliageSet(
 
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);
-      const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+      const chroma = maxC - minC;
 
-      // Distance from pure white background (255,255,255), boosted by saturation so bright green tips stay solid
-      const whiteness = minC / 255;
+      // Only discard near-white neutral studio background pixels (preserve bright sunlit green shoots!)
       let a = 1.0;
-      if (whiteness > 0.78 && sat < 0.24) {
-        const t = THREE.MathUtils.clamp((whiteness - 0.78) / 0.16, 0, 1);
-        const satGuard = THREE.MathUtils.clamp((0.24 - sat) / 0.14, 0, 1);
-        a = 1.0 - t * satGuard;
+      if (minC > 214 && chroma < 38) {
+        const wT = THREE.MathUtils.clamp((minC - 214) / 28, 0, 1);
+        const cT = THREE.MathUtils.clamp((38 - chroma) / 22, 0, 1);
+        a = 1.0 - wT * cT;
       }
 
-      if (a <= 0.04) {
+      if (a <= 0.05) {
         alphaArr[i] = 0;
         data[idx] = fallbackRgb[0];
         data[idx + 1] = fallbackRgb[1];
@@ -262,9 +281,8 @@ function loadAlphaKeyedFoliageSet(
         data[idx + 3] = 0;
         lum[i] = 0.35;
       } else {
-        // Un-premultiply edge pixels against white (255) so edges stay rich leaf-green with zero white fringe
         if (a < 0.99) {
-          const invA = 1 / Math.max(0.2, a);
+          const invA = 1 / Math.max(0.22, a);
           data[idx] = Math.round(THREE.MathUtils.clamp((r - (1 - a) * 255) * invA, 0, 255));
           data[idx + 1] = Math.round(THREE.MathUtils.clamp((g - (1 - a) * 255) * invA, 0, 255));
           data[idx + 2] = Math.round(THREE.MathUtils.clamp((b - (1 - a) * 255) * invA, 0, 255));
@@ -316,9 +334,7 @@ function loadAlphaKeyedFoliageSet(
 
     ctx.putImageData(imgData, 0, 0);
 
-    // Step 3: Build crisp 512px Sobel Normal Map for realistic leaf vein shading
-    normalCanvas.width = size;
-    normalCanvas.height = size;
+    // Step 3: Build crisp 512px Sobel Normal Map WITHOUT resizing normalCanvas!
     const nCtx = normalCanvas.getContext('2d')!;
     const nImg = nCtx.createImageData(size, size);
     const nOut = nImg.data;
@@ -796,6 +812,662 @@ function createWoodlandFernTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Heavy woven medieval pavilion tent linen with deep burgundy & warm cream-gold
+ * alternating sewn panels, linen warp/weft grain, weathering, and embroidered gold trim.
+ */
+function createTentCanvasTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRandom(88421);
+
+  // Alternating wide deep burgundy & warm antique cream-ochre sewn fabric panels
+  const panelCount = 6;
+  const panelW = size / panelCount;
+  for (let p = 0; p < panelCount; p++) {
+    const x0 = p * panelW;
+    const isCrimson = p % 2 === 0;
+    const grad = ctx.createLinearGradient(x0, 0, x0 + panelW, 0);
+    if (isCrimson) {
+      grad.addColorStop(0, '#4e151d');
+      grad.addColorStop(0.18, '#6f1f29');
+      grad.addColorStop(0.5, '#7c2530');
+      grad.addColorStop(0.82, '#691c26');
+      grad.addColorStop(1, '#471219');
+    } else {
+      grad.addColorStop(0, '#8d7453');
+      grad.addColorStop(0.2, '#b99d76');
+      grad.addColorStop(0.5, '#c8ad86');
+      grad.addColorStop(0.8, '#b2956e');
+      grad.addColorStop(1, '#846b4b');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, 0, panelW + 1, size);
+
+    // Stitched seam ridge + double-thread hem between panels
+    ctx.strokeStyle = 'rgba(26, 12, 10, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x0, size);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(218, 178, 104, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x0 + 4, 0);
+    ctx.lineTo(x0 + 4, size);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Fine horizontal & vertical heavy woven linen canvas grain
+  ctx.fillStyle = 'rgba(20, 10, 8, 0.08)';
+  for (let y = 0; y < size; y += 3) {
+    ctx.fillRect(0, y, size, 1);
+  }
+  ctx.fillStyle = 'rgba(255, 240, 210, 0.045)';
+  for (let x = 0; x < size; x += 4) {
+    ctx.fillRect(x, 0, 1, size);
+  }
+
+  // Subtle natural weather mottling & bottom ground dampness
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle =
+      rand() > 0.5 ? 'rgba(28, 16, 10, 0.05)' : 'rgba(235, 210, 170, 0.035)';
+    ctx.beginPath();
+    ctx.arc(rand() * size, rand() * size, 6 + rand() * 24, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Embroidered antique gold ornamental trim band along the lower hem
+  const bandY = size * 0.87;
+  ctx.fillStyle = '#2e1612';
+  ctx.fillRect(0, bandY, size, 28);
+  ctx.fillStyle = '#cfa252';
+  ctx.fillRect(0, bandY + 3, size, 4);
+  ctx.fillRect(0, bandY + 21, size, 4);
+  ctx.fillStyle = '#e5bc6e';
+  for (let x = 8; x < size; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, bandY + 8);
+    ctx.lineTo(x + 8, bandY + 14);
+    ctx.lineTo(x, bandY + 20);
+    ctx.lineTo(x - 8, bandY + 14);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Dark weathered dampness right near the soil line
+  const soilGrad = ctx.createLinearGradient(0, size * 0.92, 0, size);
+  soilGrad.addColorStop(0, 'rgba(24, 18, 12, 0)');
+  soilGrad.addColorStop(1, 'rgba(24, 18, 12, 0.42)');
+  ctx.fillStyle = soilGrad;
+  ctx.fillRect(0, size * 0.92, size, size * 0.08);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Ornate woven medieval/Oriental camp tapestry carpet (deep burgundy, royal indigo,
+ * antique gold medallions, border motifs, and plush wool fiber texture).
+ */
+function createCampRugTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRandom(55109);
+
+  // Outer woven wool fringe border
+  ctx.fillStyle = '#c8b48e';
+  ctx.fillRect(0, 0, size, size);
+
+  // Deep royal burgundy base field
+  ctx.fillStyle = '#5e1a20';
+  ctx.fillRect(16, 16, size - 32, size - 32);
+
+  // Concentric woven Persian border frames
+  ctx.strokeStyle = '#d4a652';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(24, 24, size - 48, size - 48);
+
+  ctx.fillStyle = '#1b2c3e';
+  ctx.fillRect(34, 34, size - 68, size - 68);
+
+  // Repeating geometric gold & terracotta border diamonds
+  for (let i = 0; i < 12; i++) {
+    const t = 52 + i * 37;
+    for (const [bx, by] of [
+      [t, 48],
+      [t, size - 48],
+      [48, t],
+      [size - 48, t],
+    ]) {
+      ctx.fillStyle = i % 2 === 0 ? '#d8a84e' : '#b24b2c';
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 9);
+      ctx.lineTo(bx + 9, by);
+      ctx.lineTo(bx, by + 9);
+      ctx.lineTo(bx - 9, by);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Inner crimson sanctuary field
+  ctx.strokeStyle = '#e0b768';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(64, 64, size - 128, size - 128);
+  ctx.fillStyle = '#6c1f24';
+  ctx.fillRect(68, 68, size - 136, size - 136);
+
+  // Corner floral spandrels
+  ctx.fillStyle = '#1f364a';
+  for (const [cx, cy] of [
+    [68, 68],
+    [size - 68, 68],
+    [68, size - 68],
+    [size - 68, size - 68],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Central ornate star medallion
+  const mid = size / 2;
+  ctx.save();
+  ctx.translate(mid, mid);
+  for (let layer = 0; layer < 3; layer++) {
+    const rOuter = 118 - layer * 28;
+    const rInner = 82 - layer * 20;
+    ctx.fillStyle = layer === 0 ? '#d8a64d' : layer === 1 ? '#1a2e42' : '#9c3424';
+    ctx.beginPath();
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const r = k % 2 === 0 ? rOuter : rInner;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ebd08a';
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Tactile woven carpet thread noise across the whole rug
+  for (let y = 0; y < size; y += 2) {
+    ctx.fillStyle = y % 4 === 0 ? 'rgba(0,0,0,0.09)' : 'rgba(255,240,210,0.05)';
+    ctx.fillRect(0, y, size, 1);
+  }
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle =
+      rand() > 0.5 ? 'rgba(18, 10, 8, 0.08)' : 'rgba(255, 232, 190, 0.06)';
+    ctx.fillRect(rand() * size, rand() * size, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Illuminated medieval campaign & architecture parchment map resting on the camp desk.
+ */
+function createTacticalMapTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRandom(40921);
+
+  // Aged warm vellum parchment gradient
+  const bg = ctx.createRadialGradient(256, 256, 40, 256, 256, 350);
+  bg.addColorStop(0, '#e5cf9c');
+  bg.addColorStop(0.7, '#d1b37a');
+  bg.addColorStop(1, '#9e7d4b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Double ink cartographer border
+  ctx.strokeStyle = '#4a321a';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(20, 20, size - 40, size - 40);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(28, 28, size - 56, size - 56);
+
+  // Hand-drawn winding blue-sepia river valley across the parchment
+  ctx.strokeStyle = '#3d6370';
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(90, 460);
+  ctx.bezierCurveTo(180, 350, 320, 290, 260, 180);
+  ctx.bezierCurveTo(220, 110, 340, 80, 410, 46);
+  ctx.stroke();
+
+  // Dashed crimson expedition trail & landmark rings
+  ctx.strokeStyle = '#8b241c';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(110, 410);
+  ctx.quadraticCurveTo(260, 280, 360, 110);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (const [mx, my] of [
+    [135, 385],
+    [225, 300],
+    [290, 215],
+    [355, 118],
+  ]) {
+    ctx.strokeStyle = '#7a1f18';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(mx, my, 12, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Ornate cartographer compass rose in lower-right corner
+  ctx.save();
+  ctx.translate(410, 405);
+  ctx.strokeStyle = '#3b2412';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 38, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const len = k % 2 === 0 ? 44 : 24;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Crimson wax seal stamp
+  ctx.fillStyle = '#8f1b1b';
+  ctx.beginPath();
+  ctx.arc(100, 108, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#c45238';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(100, 108, 15, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Subtle parchment aging speckles
+  for (let i = 0; i < 260; i++) {
+    ctx.fillStyle = 'rgba(72, 46, 20, 0.08)';
+    ctx.fillRect(rand() * size, rand() * size, 2 + rand() * 3, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a photorealistic 512x512 aged dark oak Gothic cathedral door PBR set
+ * (albedo + Sobel normal + roughness) with vertical planks, carved recessed pointed
+ * panels, cross-rails, wood grain fibers, and forged iron rivet studs.
+ */
+function createCathedralDoorPbrSet(
+  aniso: number,
+  disposables: { dispose: () => void }[]
+): PbrMaterialSet {
+  const size = 512;
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const ctx = albedoCanvas.getContext('2d')!;
+  const rand = seededRandom(55913);
+
+  // Rich weathered medieval oak plank base (5 vertical timber planks)
+  const plankCount = 5;
+  const plankW = size / plankCount;
+  for (let p = 0; p < plankCount; p++) {
+    const x0 = p * plankW;
+    const toneShift = (rand() - 0.5) * 14;
+    const rBase = Math.round(62 + toneShift);
+    const gBase = Math.round(39 + toneShift * 0.7);
+    const bBase = Math.round(24 + toneShift * 0.45);
+    const grad = ctx.createLinearGradient(x0, 0, x0 + plankW, 0);
+    grad.addColorStop(0, `rgb(${rBase - 14}, ${gBase - 10}, ${bBase - 6})`);
+    grad.addColorStop(0.15, `rgb(${rBase + 4}, ${gBase + 2}, ${bBase + 1})`);
+    grad.addColorStop(0.55, `rgb(${rBase + 9}, ${gBase + 6}, ${bBase + 3})`);
+    grad.addColorStop(0.88, `rgb(${rBase - 2}, ${gBase - 2}, ${bBase - 1})`);
+    grad.addColorStop(1, `rgb(${rBase - 18}, ${gBase - 12}, ${bBase - 8})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, 0, plankW + 1, size);
+
+    // Fine vertical oak grain striations & knots
+    for (let s = 0; s < 42; s++) {
+      const gx = x0 + 3 + rand() * (plankW - 6);
+      ctx.strokeStyle =
+        rand() > 0.45 ? 'rgba(20, 10, 5, 0.24)' : 'rgba(130, 88, 52, 0.14)';
+      ctx.lineWidth = 0.8 + rand() * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.bezierCurveTo(
+        gx + (rand() - 0.5) * 8,
+        size * 0.33,
+        gx + (rand() - 0.5) * 8,
+        size * 0.66,
+        gx + (rand() - 0.5) * 5,
+        size
+      );
+      ctx.stroke();
+    }
+
+    // Deep bevel seam between planks
+    ctx.fillStyle = 'rgba(12, 6, 3, 0.82)';
+    ctx.fillRect(x0, 0, 3, size);
+    ctx.fillStyle = 'rgba(138, 96, 58, 0.22)';
+    ctx.fillRect(x0 + 3, 0, 2, size);
+  }
+
+  // Carved horizontal timber cross-rails (top, mid, bottom) with shadow bevels
+  const rails = [
+    { y: 18, h: 36 },
+    { y: 248, h: 42 },
+    { y: 454, h: 44 },
+  ];
+  for (const rail of rails) {
+    ctx.fillStyle = 'rgba(14, 7, 3, 0.55)';
+    ctx.fillRect(0, rail.y + rail.h, size, 8);
+    const rg = ctx.createLinearGradient(0, rail.y, 0, rail.y + rail.h);
+    rg.addColorStop(0, '#5a3922');
+    rg.addColorStop(0.5, '#482b18');
+    rg.addColorStop(1, '#2c180c');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, rail.y, size, rail.h);
+    ctx.fillStyle = 'rgba(165, 118, 72, 0.26)';
+    ctx.fillRect(0, rail.y, size, 3);
+  }
+
+  // Carved recessed Gothic pointed-arch decorative panels (upper & lower bays)
+  const drawCarvedBay = (yTop: number, yBot: number, isPointed: boolean) => {
+    const padX = 48;
+    const panelW = size - padX * 2;
+    ctx.save();
+    ctx.beginPath();
+    if (isPointed) {
+      const springY = yTop + 56;
+      ctx.moveTo(padX, yBot);
+      ctx.lineTo(padX, springY);
+      ctx.quadraticCurveTo(padX + 18, yTop + 12, size / 2, yTop);
+      ctx.quadraticCurveTo(size - padX - 18, yTop + 12, size - padX, springY);
+      ctx.lineTo(size - padX, yBot);
+    } else {
+      ctx.rect(padX, yTop, panelW, yBot - yTop);
+    }
+    ctx.closePath();
+
+    // Recessed inner shadow fill
+    ctx.fillStyle = 'rgba(16, 8, 4, 0.34)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(14, 7, 3, 0.85)';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    // Inner chamfered wooden highlight molding
+    ctx.strokeStyle = 'rgba(148, 102, 60, 0.42)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawCarvedBay(72, 232, true);
+  drawCarvedBay(306, 438, false);
+
+  // Forged iron stud rivets along the rails & perimeter
+  const studYs = [36, 269, 476];
+  for (const sy of studYs) {
+    for (let sx = 34; sx < size; sx += 56) {
+      ctx.fillStyle = 'rgba(8, 4, 2, 0.72)';
+      ctx.beginPath();
+      ctx.arc(sx + 2, sy + 2, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const sg = ctx.createRadialGradient(sx - 2, sy - 2, 1, sx, sy, 8);
+      sg.addColorStop(0, '#6d737a');
+      sg.addColorStop(0.55, '#2b2e33');
+      sg.addColorStop(1, '#121316');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Subtle weather darkening at the lower kickplate
+  const dirtGrad = ctx.createLinearGradient(0, size * 0.78, 0, size);
+  dirtGrad.addColorStop(0, 'rgba(12, 8, 5, 0)');
+  dirtGrad.addColorStop(1, 'rgba(12, 8, 5, 0.42)');
+  ctx.fillStyle = dirtGrad;
+  ctx.fillRect(0, size * 0.78, size, size * 0.22);
+
+  const normalCanvas = document.createElement('canvas');
+  normalCanvas.width = size;
+  normalCanvas.height = size;
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  buildDerivedMapsFromImage(albedoCanvas, normalCanvas, roughCanvas, 2.8, 0.54, 0.92);
+
+  const albedo = new THREE.CanvasTexture(albedoCanvas);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.anisotropy = aniso;
+  albedo.needsUpdate = true;
+
+  const normal = new THREE.CanvasTexture(normalCanvas);
+  normal.anisotropy = aniso;
+  normal.needsUpdate = true;
+
+  const roughness = new THREE.CanvasTexture(roughCanvas);
+  roughness.anisotropy = aniso;
+  roughness.needsUpdate = true;
+
+  disposables.push(albedo, normal, roughness);
+  return { albedo, normal, roughness };
+}
+
+/**
+ * Generates a 4x5 (1024x1280) high-resolution Dungeons & Dragons D20 die face atlas
+ * (both metallic albedo + selective glowing gold emissive map) with engraved numerals
+ * 1..20, authentic 6/9 orientation underlines, triangular gilded filigree trim, and a
+ * subtle arcane crest accent on the iconic 20 face.
+ */
+function createD20AtlasTextures(
+  aniso: number,
+  disposables: { dispose: () => void }[]
+): { albedo: THREE.CanvasTexture; emissive: THREE.CanvasTexture } {
+  const cols = 4;
+  const rows = 5;
+  const cell = 256;
+  const w = cols * cell; // 1024
+  const h = rows * cell; // 1280
+
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = w;
+  albedoCanvas.height = h;
+  const aCtx = albedoCanvas.getContext('2d')!;
+
+  const emissiveCanvas = document.createElement('canvas');
+  emissiveCanvas.width = w;
+  emissiveCanvas.height = h;
+  const eCtx = emissiveCanvas.getContext('2d')!;
+
+  const rand = seededRandom(202020);
+
+  // Dark obsidian-bronze hammered metal base on albedo, pitch black on emissive
+  aCtx.fillStyle = '#231d19';
+  aCtx.fillRect(0, 0, w, h);
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, w, h);
+
+  // Subtle hammered metallic grain speckles across albedo
+  for (let i = 0; i < 1600; i++) {
+    aCtx.fillStyle =
+      rand() > 0.5 ? 'rgba(255, 224, 168, 0.045)' : 'rgba(8, 5, 4, 0.14)';
+    aCtx.beginPath();
+    aCtx.arc(rand() * w, rand() * h, 1.5 + rand() * 5.5, 0, Math.PI * 2);
+    aCtx.fill();
+  }
+
+  // Exact equilateral triangle vertices inside each 256x256 cell matching UV mapping:
+  // v0 = (0.50, 0.8821) -> canvas (128, 30.2)
+  // v1 = (0.06, 0.12)   -> canvas (15.4, 225.3)
+  // v2 = (0.94, 0.12)   -> canvas (240.6, 225.3)
+  const apexX = cell * 0.5;
+  const apexY = cell * (1 - 0.8821);
+  const leftX = cell * 0.06;
+  const rightX = cell * 0.94;
+  const baseY = cell * (1 - 0.12);
+  const centerX = cell * 0.5;
+  const centerY = (apexY + baseY + baseY) / 3; // ~160.2
+
+  for (let num = 1; num <= 20; num++) {
+    const idx = num - 1;
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const ox = col * cell;
+    const oy = row * cell;
+
+    // 1. Subtle radial face shading inside each triangular facet
+    aCtx.save();
+    aCtx.translate(ox, oy);
+    const facetGrad = aCtx.createRadialGradient(centerX, centerY, 8, centerX, centerY, 128);
+    facetGrad.addColorStop(0, num === 20 ? '#3a2c1d' : '#2f2722');
+    facetGrad.addColorStop(0.72, '#211b18');
+    facetGrad.addColorStop(1, '#14100e');
+    aCtx.fillStyle = facetGrad;
+    aCtx.fillRect(0, 0, cell, cell);
+
+    // 2. Inset engraved gold triangular filigree border (drawn on both albedo & emissive)
+    const drawInsetTriangle = (
+      ctx: CanvasRenderingContext2D,
+      inset: number,
+      strokeStyle: string,
+      lineWidth: number
+    ) => {
+      const lx = THREE.MathUtils.lerp(leftX, centerX, inset);
+      const rx = THREE.MathUtils.lerp(rightX, centerX, inset);
+      const by = THREE.MathUtils.lerp(baseY, centerY, inset);
+      const ay = THREE.MathUtils.lerp(apexY, centerY, inset);
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.lineJoin = 'miter';
+      ctx.beginPath();
+      ctx.moveTo(apexX, ay);
+      ctx.lineTo(lx, by);
+      ctx.lineTo(rx, by);
+      ctx.closePath();
+      ctx.stroke();
+    };
+
+    drawInsetTriangle(aCtx, 0.11, 'rgba(218, 174, 86, 0.72)', 3.0);
+    drawInsetTriangle(aCtx, 0.17, 'rgba(182, 136, 56, 0.35)', 1.2);
+
+    // 3. Engraved D&D serif numeral centered dead-on the triangle centroid
+    const label = String(num);
+    const fontSize = num >= 10 ? 74 : 84;
+    aCtx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
+    aCtx.textAlign = 'center';
+    aCtx.textBaseline = 'middle';
+
+    // Dark chiseled recess bevel shadow behind the gold inlay
+    aCtx.fillStyle = 'rgba(8, 4, 2, 0.85)';
+    aCtx.fillText(label, centerX + 2.5, centerY + 3.5);
+
+    // Rich antique brushed gold fill
+    const numGrad = aCtx.createLinearGradient(centerX, centerY - 40, centerX, centerY + 42);
+    numGrad.addColorStop(0, '#fff2c4');
+    numGrad.addColorStop(0.45, '#e8be64');
+    numGrad.addColorStop(1, '#b8832c');
+    aCtx.fillStyle = numGrad;
+    aCtx.fillText(label, centerX, centerY);
+
+    // Authentic D&D orientation bar under 6 and 9
+    if (num === 6 || num === 9) {
+      aCtx.fillStyle = '#ecc46a';
+      aCtx.fillRect(centerX - 24, centerY + 43, 48, 5.5);
+    }
+
+    // Subtle heroic diamond pip above the Natural 20
+    if (num === 20) {
+      aCtx.fillStyle = '#ffe599';
+      aCtx.beginPath();
+      aCtx.moveTo(centerX, centerY - 62);
+      aCtx.lineTo(centerX + 8, centerY - 52);
+      aCtx.lineTo(centerX, centerY - 42);
+      aCtx.lineTo(centerX - 8, centerY - 52);
+      aCtx.closePath();
+      aCtx.fill();
+    }
+    aCtx.restore();
+
+    // 4. Mirror the engraved gold numerals & delicate border onto the emissive map
+    eCtx.save();
+    eCtx.translate(ox, oy);
+    drawInsetTriangle(eCtx, 0.11, 'rgba(255, 196, 86, 0.42)', 2.4);
+    eCtx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
+    eCtx.textAlign = 'center';
+    eCtx.textBaseline = 'middle';
+    eCtx.shadowColor = '#ffaa28';
+    eCtx.shadowBlur = 12;
+    eCtx.fillStyle = num === 20 ? '#ffebaa' : '#ffd070';
+    eCtx.fillText(label, centerX, centerY);
+    if (num === 6 || num === 9) {
+      eCtx.fillRect(centerX - 24, centerY + 43, 48, 5.5);
+    }
+    if (num === 20) {
+      eCtx.beginPath();
+      eCtx.moveTo(centerX, centerY - 62);
+      eCtx.lineTo(centerX + 8, centerY - 52);
+      eCtx.lineTo(centerX, centerY - 42);
+      eCtx.lineTo(centerX - 8, centerY - 52);
+      eCtx.closePath();
+      eCtx.fill();
+    }
+    eCtx.restore();
+  }
+
+  const albedo = new THREE.CanvasTexture(albedoCanvas);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.anisotropy = aniso;
+  albedo.needsUpdate = true;
+
+  const emissive = new THREE.CanvasTexture(emissiveCanvas);
+  emissive.colorSpace = THREE.SRGBColorSpace;
+  emissive.anisotropy = aniso;
+  emissive.needsUpdate = true;
+
+  disposables.push(albedo, emissive);
+  return { albedo, emissive };
+}
+
 export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrary {
   const aniso = Math.min(8, Math.max(1, maxAnisotropy));
   const loader = new THREE.TextureLoader();
@@ -817,6 +1489,11 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
   const parchmentPage = createParchmentPageTexture();
   const roseWindow = createRoseWindowTexture();
   const runeCircle = createRuneCircleTexture();
+  const tentCanvas = createTentCanvasTexture();
+  const campRug = createCampRugTexture();
+  const tacticalMap = createTacticalMapTexture();
+  const cathedralDoor = createCathedralDoorPbrSet(aniso, disposables);
+  const d20Atlas = createD20AtlasTextures(aniso, disposables);
 
   for (const t of [
     pineCluster,
@@ -826,6 +1503,9 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
     parchmentPage,
     roseWindow,
     runeCircle,
+    tentCanvas,
+    campRug,
+    tacticalMap,
   ]) {
     t.anisotropy = aniso;
     disposables.push(t);
@@ -847,6 +1527,12 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
     parchmentPage,
     roseWindow,
     runeCircle,
+    tentCanvas,
+    campRug,
+    tacticalMap,
+    cathedralDoor,
+    d20Albedo: d20Atlas.albedo,
+    d20Emissive: d20Atlas.emissive,
     dispose() {
       for (const d of disposables) d.dispose();
     },

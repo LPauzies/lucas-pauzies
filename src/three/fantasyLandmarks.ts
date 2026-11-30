@@ -1,8 +1,13 @@
 import * as THREE from 'three';
-import { JOURNEY_STOPS, type ChapterId, type NodeChapterId } from '../data/portfolio';
+import {
+  JOURNEY_STOPS,
+  type ChapterId,
+  type FinishConfig,
+  type NodeChapterId,
+} from '../data/portfolio';
 import type { FantasyPbrLibrary } from './pbrAssets';
 import { groundHeightAt, riverCenterX } from './valleyWorld';
-import { buildBroadleafTreeArchetype } from './realisticTrees';
+import { buildYggdrasilWorldTreeGeometry } from './realisticTrees';
 
 export interface CameraKeyframe {
   chapterId: ChapterId;
@@ -29,6 +34,7 @@ export interface FantasyLandmarksRig {
   landmarks: LandmarkRecord[];
   hitProxies: THREE.Object3D[];
   cameraKeyframes: CameraKeyframe[];
+  applyFinish: (finish: FinishConfig) => void;
   triggerPulse: () => void;
   update: (params: {
     elapsed: number;
@@ -39,6 +45,155 @@ export interface FantasyLandmarksRig {
     reducedMotion: boolean;
   }) => void;
   dispose: () => void;
+}
+
+/**
+ * Projects clean triplanar world-scale box UVs onto any geometry (especially
+ * ExtrudeGeometry and BoxGeometry) so stone masonry textures keep realistic,
+ * consistent block proportions without stretching or micro-tiling.
+ * Note: pbr.stone uses repeat (2, 2), so tileSizeMeters ~ 7.5 yields ~3.75m per repeat.
+ */
+function applyWorldBoxUVs(geo: THREE.BufferGeometry, tileSizeMeters = 7.4): void {
+  geo.computeVertexNormals();
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const norm = geo.attributes.normal as THREE.BufferAttribute;
+  const uv = new Float32Array(pos.count * 2);
+  const inv = 1 / tileSizeMeters;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = Math.abs(norm.getX(i));
+    const ny = Math.abs(norm.getY(i));
+    const nz = Math.abs(norm.getZ(i));
+
+    if (ny >= nx && ny >= nz) {
+      // Top / bottom horizontal surfaces (roadways, coping caps, terraces)
+      uv[i * 2] = x * inv;
+      uv[i * 2 + 1] = z * inv;
+    } else if (nx >= nz) {
+      // Left / right faces (pier flanks, side buttresses)
+      uv[i * 2] = z * inv;
+      uv[i * 2 + 1] = y * inv;
+    } else {
+      // Front / back faces (bridge spandrels, cathedral facade, portal arch)
+      uv[i * 2] = x * inv;
+      uv[i * 2 + 1] = y * inv;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/**
+ * Builds an ornate medieval wrought-iron hanging bridge lantern with stepped plinth,
+ * fluted iron post, curved swan-neck scroll bracket, hexagonal caged lantern housing,
+ * warm glowing amber flame glass core, and pointed spire finial.
+ */
+function createGothicBridgeLantern(
+  ironMat: THREE.Material,
+  goldMat: THREE.Material,
+  glassMat: THREE.Material,
+  inwardSign: number,
+  disposables: { dispose: () => void }[]
+): THREE.Group {
+  const g = new THREE.Group();
+
+  // 1. Stepped molded cast-iron base flange & tapered fluted post
+  const postProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.22, 0.0),
+    new THREE.Vector2(0.20, 0.08),
+    new THREE.Vector2(0.14, 0.16),
+    new THREE.Vector2(0.10, 0.34),
+    new THREE.Vector2(0.075, 0.38),
+    new THREE.Vector2(0.068, 1.05),
+    new THREE.Vector2(0.095, 1.12),
+    new THREE.Vector2(0.062, 1.18),
+    new THREE.Vector2(0.052, 2.02),
+    new THREE.Vector2(0.078, 2.08),
+    new THREE.Vector2(0.03, 2.28),
+    new THREE.Vector2(0.0, 2.34),
+  ];
+  const postGeo = new THREE.LatheGeometry(postProfile, 12);
+  const postMesh = new THREE.Mesh(postGeo, ironMat);
+  postMesh.castShadow = true;
+  g.add(postMesh);
+
+  // 2. Curved wrought-iron swan-neck bracket arching gently toward the bridge road
+  const armCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 1.72, 0),
+    new THREE.Vector3(0, 2.15, inwardSign * 0.22),
+    new THREE.Vector3(0, 2.30, inwardSign * 0.56),
+    new THREE.Vector3(0, 2.08, inwardSign * 0.68),
+  ]);
+  const armGeo = new THREE.TubeGeometry(armCurve, 14, 0.028, 8, false);
+  const armMesh = new THREE.Mesh(armGeo, ironMat);
+  armMesh.castShadow = true;
+  g.add(armMesh);
+
+  // Decorative scroll strut bracing beneath the swan-neck arm
+  const scrollCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 1.38, 0.04 * inwardSign),
+    new THREE.Vector3(0, 1.62, inwardSign * 0.26),
+    new THREE.Vector3(0, 1.98, inwardSign * 0.34),
+    new THREE.Vector3(0, 2.22, inwardSign * 0.44),
+  ]);
+  const scrollGeo = new THREE.TubeGeometry(scrollCurve, 12, 0.018, 6, false);
+  g.add(new THREE.Mesh(scrollGeo, ironMat));
+
+  // 3. Suspended Hexagonal Gothic Lantern Housing
+  const lanternX = 0;
+  const lanternZ = inwardSign * 0.68;
+  const lanternY = 1.78;
+  const housing = new THREE.Group();
+  housing.position.set(lanternX, lanternY, lanternZ);
+
+  // Hanging iron chain ring
+  const ringGeo = new THREE.TorusGeometry(0.045, 0.012, 6, 12);
+  const ringMesh = new THREE.Mesh(ringGeo, ironMat);
+  ringMesh.position.y = 0.29;
+  housing.add(ringMesh);
+
+  // Pyramidal hexagonal wrought-iron cap & finial
+  const capGeo = new THREE.ConeGeometry(0.24, 0.20, 6);
+  const capMesh = new THREE.Mesh(capGeo, ironMat);
+  capMesh.position.y = 0.17;
+  capMesh.castShadow = true;
+  housing.add(capMesh);
+
+  // Lower hexagonal iron pan & brass drop finial
+  const panGeo = new THREE.CylinderGeometry(0.15, 0.09, 0.09, 6);
+  const panMesh = new THREE.Mesh(panGeo, ironMat);
+  panMesh.position.y = -0.22;
+  housing.add(panMesh);
+
+  const dropGeo = new THREE.ConeGeometry(0.055, 0.12, 6);
+  dropGeo.rotateX(Math.PI);
+  const dropMesh = new THREE.Mesh(dropGeo, goldMat);
+  dropMesh.position.y = -0.31;
+  housing.add(dropMesh);
+
+  // Warm glowing amber hexagonal glass lantern core
+  const glassGeo = new THREE.CylinderGeometry(0.155, 0.12, 0.31, 6);
+  const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+  glassMesh.position.y = -0.025;
+  housing.add(glassMesh);
+
+  // 6 slender forged-iron corner ribs framing the glowing glass
+  const ribGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.34, 5);
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    const rib = new THREE.Mesh(ribGeo, ironMat);
+    rib.position.set(Math.cos(ang) * 0.152, -0.025, Math.sin(ang) * 0.152);
+    rib.rotation.z = Math.cos(ang) * 0.08;
+    rib.rotation.x = -Math.sin(ang) * 0.08;
+    housing.add(rib);
+  }
+
+  g.add(housing);
+  disposables.push(postGeo, armGeo, scrollGeo, ringGeo, capGeo, panGeo, dropGeo, glassGeo, ribGeo);
+  return g;
 }
 
 /**
@@ -238,7 +393,10 @@ function createIronBrazier(
   return { group: g, light: fire.light };
 }
 
-export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarksRig {
+export function createFantasyLandmarks(
+  pbr: FantasyPbrLibrary,
+  initialFinish: FinishConfig
+): FantasyLandmarksRig {
   const group = new THREE.Group();
   const disposables: { dispose: () => void }[] = [];
   const landmarks: LandmarkRecord[] = [];
@@ -326,25 +484,27 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
     hitHeight: number,
     accentHex: number,
     accentLight: THREE.PointLight,
-    baseLightIntensity: number
+    baseLightIntensity: number,
+    auraY = 0.08,
+    auraRadiusScale = 1.85
   ) => {
     lmGroup.position.copy(pos);
     group.add(lmGroup);
 
-    const auraGeo = new THREE.PlaneGeometry(hitRadius * 2.1, hitRadius * 2.1);
+    const auraGeo = new THREE.PlaneGeometry(hitRadius * auraRadiusScale, hitRadius * auraRadiusScale);
     auraGeo.rotateX(-Math.PI / 2);
     const auraMat = new THREE.MeshBasicMaterial({
       map: pbr.runeCircle,
       color: accentHex,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.12,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     });
     const auraMesh = new THREE.Mesh(auraGeo, auraMat);
-    auraMesh.position.y = 0.08;
+    auraMesh.position.y = auraY;
     lmGroup.add(auraMesh);
 
     const hitGeo = new THREE.CylinderGeometry(hitRadius, hitRadius, hitHeight, 12);
@@ -374,88 +534,558 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
 
   // =========================================================================
   // 01. CAMPEMENT DE LA RIVIÈRE ('me' / Profil)
-  //     Draped Crimson Pavilion Tent + Live 3D Campfire + Forged Greatsword in Mossy Rock
+  //     Commander's Pavilion Tent (Woven Canvas, Tied-Back Drapes, Guy-Ropes,
+  //     Ornate Persian Rug, Campaign Map Desk, Books, Candle, Bedroll, Chest &
+  //     Caged Iron Lantern) + Campfire with Cauldron Tripod & Greatsword in Stone
   // =========================================================================
   const campPos = new THREE.Vector3(-7.8, groundHeightAt(-7.8, -6), -6);
   const campGroup = new THREE.Group();
 
-  // Smooth scalloped medieval Commander's Pavilion Tent (LatheGeometry)
-  const tentProfile = [
-    new THREE.Vector2(0.02, 4.95),
-    new THREE.Vector2(0.12, 4.5),
-    new THREE.Vector2(0.85, 3.65),
-    new THREE.Vector2(2.25, 2.55),
-    new THREE.Vector2(2.62, 2.28),
-    new THREE.Vector2(2.58, 2.08),
-    new THREE.Vector2(2.45, 0.0),
-  ];
-  const tentGeo = new THREE.LatheGeometry(tentProfile, 28, 0.45, Math.PI * 1.72);
-  const tentMesh = new THREE.Mesh(tentGeo, crimsonClothMat);
-  tentMesh.position.set(-1.7, 0, -1.2);
-  tentMesh.rotation.y = 0.4;
-  tentMesh.castShadow = true;
-  tentMesh.receiveShadow = true;
-  campGroup.add(tentMesh);
+  const tentGroup = new THREE.Group();
+  tentGroup.position.set(-1.55, 0, -1.15);
+  tentGroup.rotation.y = 0.72; // Wide open draped doorway faces directly toward camera & campfire
+  campGroup.add(tentGroup);
 
-  // Gold embroidered roof trim ring & brass spire finial
-  const trimGeo = new THREE.TorusGeometry(2.54, 0.06, 12, 36);
-  trimGeo.rotateX(Math.PI / 2);
-  const trimMesh = new THREE.Mesh(trimGeo, brushedGoldMat);
-  trimMesh.position.set(-1.7, 2.24, -1.2);
-  campGroup.add(trimMesh);
-
-  const finialGeo = new THREE.ConeGeometry(0.14, 0.65, 16);
-  const finial = new THREE.Mesh(finialGeo, brushedGoldMat);
-  finial.position.set(-1.7, 5.15, -1.2);
-  campGroup.add(finial);
-
-  // Central wooden tent mast + hanging glowing brass camp lantern
-  const poleGeo = new THREE.CylinderGeometry(0.08, 0.1, 4.9, 12);
-  const pole = new THREE.Mesh(poleGeo, barkMat);
-  pole.position.set(-1.7, 2.45, -1.2);
-  campGroup.add(pole);
-
-  const campLanternGeo = new THREE.SphereGeometry(0.16, 14, 14);
-  const campLanternMat = new THREE.MeshStandardMaterial({
-    color: 0xffd278,
-    emissive: 0xff9428,
-    emissiveIntensity: 3.0,
+  const tentCanvasMat = new THREE.MeshPhysicalMaterial({
+    map: pbr.tentCanvas,
+    roughness: 0.88,
+    metalness: 0.02,
+    sheen: 0.55,
+    sheenColor: new THREE.Color(0xc88d64),
+    sheenRoughness: 0.75,
+    side: THREE.DoubleSide,
   });
-  const campLantern = new THREE.Mesh(campLanternGeo, campLanternMat);
-  campLantern.position.set(-0.2, 2.05, 0.45);
-  campGroup.add(campLantern);
+  const oakPlankMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4a2e,
+    map: pbr.bark.albedo,
+    normalMap: pbr.bark.normal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+  const hempRopeMat = new THREE.MeshStandardMaterial({
+    color: 0xb79b6c,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  const rugMat = new THREE.MeshStandardMaterial({
+    map: pbr.campRug,
+    roughness: 0.95,
+    metalness: 0.02,
+  });
+  const mapMat = new THREE.MeshStandardMaterial({
+    map: pbr.tacticalMap,
+    roughness: 0.86,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+  const woolBlanketMat = new THREE.MeshStandardMaterial({
+    color: 0x6e2026,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  const linenMattressMat = new THREE.MeshStandardMaterial({
+    color: 0xd4c3a3,
+    roughness: 0.92,
+    metalness: 0.0,
+  });
+  const campGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd584,
+    emissive: 0xff9228,
+    emissiveIntensity: 3.4,
+    roughness: 0.2,
+  });
 
-  // Blazing 3D Campfire with smooth displaced river stones & crossed charred logs
-  const stoneRingGeo = new THREE.DodecahedronGeometry(0.32, 1);
+  // 1. Grounded Weathered Timber Floor Deck + Plush Ornate Woven Persian Rug
+  const deckGeo = new THREE.CylinderGeometry(2.68, 2.78, 0.09, 24);
+  const deckMesh = new THREE.Mesh(deckGeo, oakPlankMat);
+  deckMesh.position.y = 0.035;
+  deckMesh.receiveShadow = true;
+  tentGroup.add(deckMesh);
+
+  const rugGeo = new THREE.BoxGeometry(3.35, 0.035, 3.65);
+  const rugMesh = new THREE.Mesh(rugGeo, rugMat);
+  rugMesh.position.set(0, 0.095, 0.22);
+  rugMesh.receiveShadow = true;
+  tentGroup.add(rugMesh);
+
+  // 2. Sculpted 12-Panel Peaked Pavilion Roof (naturally tensioned concave fabric dip)
+  const tentSegs = 24;
+  const roofProfile = [
+    new THREE.Vector2(0.06, 4.78),
+    new THREE.Vector2(0.45, 4.18),
+    new THREE.Vector2(1.18, 3.46),
+    new THREE.Vector2(2.08, 2.84),
+    new THREE.Vector2(2.92, 2.38),
+    new THREE.Vector2(2.96, 2.12), // Scalloped overhanging eave valance (stays around outside!)
+  ];
+  const roofGeo = new THREE.LatheGeometry(roofProfile, tentSegs);
+  const roofPos = roofGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < roofPos.count; i++) {
+    const rx = roofPos.getX(i);
+    const ry = roofPos.getY(i);
+    const rz = roofPos.getZ(i);
+    const r = Math.hypot(rx, rz);
+    if (r > 0.25 && ry > 2.2) {
+      const ang = Math.atan2(rz, rx);
+      // Natural scalloped sag between the 12 radial pavilion ribs
+      const ribSag = Math.abs(Math.sin(ang * 6)) * 0.09 * Math.min(1, r / 2.6);
+      roofPos.setY(i, ry - ribSag);
+    }
+    if (ry <= 2.16) {
+      const ang = Math.atan2(rz, rx);
+      const scallop = Math.sin(ang * 12) * 0.075;
+      roofPos.setY(i, ry + scallop);
+    }
+  }
+  roofGeo.computeVertexNormals();
+  const roofMesh = new THREE.Mesh(roofGeo, tentCanvasMat);
+  roofMesh.castShadow = true;
+  roofMesh.receiveShadow = true;
+  tentGroup.add(roofMesh);
+
+  // Wrap-around Draped Canvas Pavilion Walls leaving a wide inviting entrance facing +Z
+  const openHalfAngle = 0.62; // ~71° open front doorway facing +Z
+  const wallGeo = new THREE.CylinderGeometry(
+    2.64,
+    2.74,
+    2.42,
+    28,
+    4,
+    true,
+    openHalfAngle,
+    Math.PI * 2 - openHalfAngle * 2
+  );
+  // Subtle natural cloth drapery ripple folds along vertical walls
+  const wPos = wallGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < wPos.count; i++) {
+    const wx = wPos.getX(i);
+    const wy = wPos.getY(i);
+    const wz = wPos.getZ(i);
+    const ang = Math.atan2(wx, wz);
+    const fold = Math.sin(ang * 14) * 0.045 * (1 - (wy + 1.21) / 3.0);
+    const len = Math.hypot(wx, wz) || 1;
+    wPos.setX(i, wx + (wx / len) * fold);
+    wPos.setZ(i, wz + (wz / len) * fold);
+  }
+  wallGeo.computeVertexNormals();
+  const wallMesh = new THREE.Mesh(wallGeo, tentCanvasMat);
+  wallMesh.position.y = 1.21;
+  wallMesh.castShadow = true;
+  wallMesh.receiveShadow = true;
+  tentGroup.add(wallMesh);
+
+  // Two Tied-Back Folded Canvas Entrance Curtains cinched with braided gold cords!
+  const tieBackProfile = [
+    new THREE.Vector2(0.16, 0.0),
+    new THREE.Vector2(0.32, 0.35),
+    new THREE.Vector2(0.24, 0.78),
+    new THREE.Vector2(0.13, 1.15), // Cinched waist
+    new THREE.Vector2(0.26, 1.65),
+    new THREE.Vector2(0.34, 2.34),
+  ];
+  const tieBackGeo = new THREE.LatheGeometry(tieBackProfile, 12);
+  const cordRingGeo = new THREE.TorusGeometry(0.155, 0.028, 8, 18);
+  cordRingGeo.rotateX(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const flapAngle = side * (openHalfAngle - 0.05);
+    const fx = Math.sin(flapAngle) * 2.58;
+    const fz = Math.cos(flapAngle) * 2.58;
+
+    const drape = new THREE.Mesh(tieBackGeo, crimsonClothMat);
+    drape.position.set(fx, 0.04, fz);
+    drape.scale.set(0.85, 1, 0.55);
+    drape.rotation.y = flapAngle;
+    drape.castShadow = true;
+    tentGroup.add(drape);
+
+    const cord = new THREE.Mesh(cordRingGeo, brushedGoldMat);
+    cord.position.set(fx, 1.18, fz);
+    tentGroup.add(cord);
+  }
+
+  // 3. Timber Pavilion Structure: Offset Central Mast, Brass Finial, Fluttering Pennant,
+  //    Perimeter Wooden Poles & Taut Hemp Guy-Ropes with Ground Stakes!
+  const mastGeo = new THREE.CylinderGeometry(0.068, 0.088, 4.82, 12);
+  const mastMesh = new THREE.Mesh(mastGeo, barkMat);
+  // Offset slightly behind center so it NEVER blocks the open sightline onto the rug & desk
+  mastMesh.position.set(0, 2.41, -0.45);
+  mastMesh.castShadow = true;
+  tentGroup.add(mastMesh);
+
+  const finialGeo = new THREE.ConeGeometry(0.11, 0.52, 14);
+  const finial = new THREE.Mesh(finialGeo, brushedGoldMat);
+  finial.position.set(0, 5.02, 0);
+  tentGroup.add(finial);
+
+  // Fluttering Crimson & Gold Commander's Pennant Flag atop the tent spire
+  const pennantGeo = new THREE.PlaneGeometry(1.15, 0.34, 8, 2);
+  pennantGeo.translate(0.575, 0, 0);
+  const penPos = pennantGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < penPos.count; i++) {
+    const px = penPos.getX(i);
+    const py = penPos.getY(i);
+    // Taper to a crisp swallowtail/triangular tip
+    const taper = 1 - (px / 1.15) * 0.85;
+    penPos.setY(i, py * taper);
+  }
+  pennantGeo.computeVertexNormals();
+  const pennantMesh = new THREE.Mesh(pennantGeo, crimsonClothMat);
+  pennantMesh.position.set(0, 4.92, 0);
+  pennantMesh.rotation.y = -0.35;
+  tentGroup.add(pennantMesh);
+
+  // Perimeter wooden side poles + taut guy-ropes pegged into angled wooden stakes
+  const sidePoleGeo = new THREE.CylinderGeometry(0.042, 0.052, 2.42, 8);
+  const stakeGeo = new THREE.CylinderGeometry(0.025, 0.015, 0.36, 6);
+  const ropeLen = 2.68;
+  const ropeGeo = new THREE.CylinderGeometry(0.011, 0.011, ropeLen, 5);
+  for (let p = 0; p < 10; p++) {
+    const ang = openHalfAngle + (p / 9) * (Math.PI * 2 - openHalfAngle * 2);
+    const px = Math.sin(ang) * 2.66;
+    const pz = Math.cos(ang) * 2.66;
+    const sp = new THREE.Mesh(sidePoleGeo, barkMat);
+    sp.position.set(px, 1.21, pz);
+    sp.castShadow = true;
+    tentGroup.add(sp);
+
+    // Every other pole gets a taut hemp guy-rope & stake anchored out in the clearing
+    if (p % 2 === 0 || p === 9) {
+      const gx = Math.sin(ang) * 4.05;
+      const gz = Math.cos(ang) * 4.05;
+      const stake = new THREE.Mesh(stakeGeo, barkMat);
+      stake.position.set(gx, 0.14, gz);
+      stake.rotation.z = -Math.sin(ang) * 0.35;
+      stake.rotation.x = Math.cos(ang) * 0.35;
+      tentGroup.add(stake);
+
+      const rope = new THREE.Mesh(ropeGeo, hempRopeMat);
+      rope.position.set((px + gx) * 0.5, 1.24, (pz + gz) * 0.5);
+      rope.lookAt(gx, 0.14, gz);
+      rope.rotateX(Math.PI / 2);
+      tentGroup.add(rope);
+    }
+  }
+
+  // 4. COZY INTERIOR FURNISHINGS ON THE PERSIAN RUG!
+  // (a) Carved Oak Campaign Architecture Desk (left-center) + Tactical Map + Books + Candle
+  const deskGroup = new THREE.Group();
+  deskGroup.position.set(-0.98, 0.11, -0.18);
+  deskGroup.rotation.y = 0.48;
+  tentGroup.add(deskGroup);
+
+  const tableTopGeo = new THREE.BoxGeometry(1.38, 0.08, 0.78);
+  const tableTop = new THREE.Mesh(tableTopGeo, oakPlankMat);
+  tableTop.position.y = 0.78;
+  tableTop.castShadow = true;
+  tableTop.receiveShadow = true;
+  deskGroup.add(tableTop);
+
+  const legGeo = new THREE.BoxGeometry(0.08, 0.78, 0.08);
+  for (const lx of [-0.56, 0.56]) {
+    for (const lz of [-0.28, 0.28]) {
+      const leg = new THREE.Mesh(legGeo, oakPlankMat);
+      leg.position.set(lx, 0.39, lz);
+      leg.castShadow = true;
+      deskGroup.add(leg);
+    }
+  }
+  const stretcherGeo = new THREE.BoxGeometry(1.16, 0.06, 0.07);
+  const stretcher = new THREE.Mesh(stretcherGeo, oakPlankMat);
+  stretcher.position.set(0, 0.22, 0);
+  deskGroup.add(stretcher);
+
+  // Unrolled Illuminated Tactical Valley Map on the desk with curled scroll rollers
+  const mapPlaneGeo = new THREE.PlaneGeometry(0.76, 0.54);
+  mapPlaneGeo.rotateX(-Math.PI / 2);
+  const mapMesh = new THREE.Mesh(mapPlaneGeo, mapMat);
+  mapMesh.position.set(-0.08, 0.828, 0.02);
+  mapMesh.rotation.y = 0.08;
+  deskGroup.add(mapMesh);
+
+  const scrollEndGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.55, 8);
+  scrollEndGeo.rotateX(Math.PI / 2);
+  for (const sx of [-0.46, 0.30]) {
+    const se = new THREE.Mesh(scrollEndGeo, linenMattressMat);
+    se.position.set(sx, 0.84, 0.02);
+    deskGroup.add(se);
+  }
+
+  // Stack of 3 Leather-Bound Grimoires / Architecture Codices
+  const bookGeo = new THREE.BoxGeometry(0.28, 0.06, 0.21);
+  const bookColors = [0x4c1a1e, 0x1e3828, 0x1d2b44];
+  bookColors.forEach((hex, idx) => {
+    const bMat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0.08 });
+    const bk = new THREE.Mesh(bookGeo, bMat);
+    bk.position.set(0.45, 0.85 + idx * 0.062, -0.14);
+    bk.rotation.y = (idx - 1) * 0.18;
+    bk.castShadow = true;
+    deskGroup.add(bk);
+    disposables.push(bMat);
+  });
+
+  // Glowing Beeswax Candle in a Brushed-Gold Holder on the desk
+  const holderGeo = new THREE.CylinderGeometry(0.065, 0.08, 0.03, 12);
+  const holderMesh = new THREE.Mesh(holderGeo, brushedGoldMat);
+  holderMesh.position.set(0.46, 0.835, 0.20);
+  deskGroup.add(holderMesh);
+
+  const waxGeo = new THREE.CylinderGeometry(0.026, 0.03, 0.16, 10);
+  const waxMesh = new THREE.Mesh(waxGeo, linenMattressMat);
+  waxMesh.position.set(0.46, 0.92, 0.20);
+  deskGroup.add(waxMesh);
+
+  const flameTipGeo = new THREE.ConeGeometry(0.022, 0.07, 8);
+  const flameTip = new THREE.Mesh(flameTipGeo, campGlowMat);
+  flameTip.position.set(0.46, 1.03, 0.20);
+  deskGroup.add(flameTip);
+
+  // Small wooden camp stool tucked in front of the desk
+  const stoolSeatGeo = new THREE.CylinderGeometry(0.24, 0.22, 0.06, 14);
+  const stoolSeat = new THREE.Mesh(stoolSeatGeo, oakPlankMat);
+  stoolSeat.position.set(0.02, 0.46, 0.62);
+  stoolSeat.castShadow = true;
+  deskGroup.add(stoolSeat);
+  const stoolLegGeo = new THREE.CylinderGeometry(0.026, 0.022, 0.46, 6);
+  for (let sl = 0; sl < 3; sl++) {
+    const sa = (sl / 3) * Math.PI * 2 + 0.3;
+    const leg = new THREE.Mesh(stoolLegGeo, oakPlankMat);
+    leg.position.set(0.02 + Math.cos(sa) * 0.14, 0.23, 0.62 + Math.sin(sa) * 0.14);
+    leg.rotation.z = -Math.cos(sa) * 0.15;
+    leg.rotation.x = Math.sin(sa) * 0.15;
+    deskGroup.add(leg);
+  }
+
+  // (b) Cozy Adventurer's Sleeping Cot, Quilt, Blanket & Leather Pillow (right-rear)
+  const bedGroup = new THREE.Group();
+  bedGroup.position.set(0.96, 0.11, -0.58);
+  bedGroup.rotation.y = -0.32;
+  tentGroup.add(bedGroup);
+
+  const cotFrameGeo = new THREE.BoxGeometry(1.02, 0.22, 1.88);
+  const cotFrame = new THREE.Mesh(cotFrameGeo, oakPlankMat);
+  cotFrame.position.y = 0.13;
+  cotFrame.castShadow = true;
+  cotFrame.receiveShadow = true;
+  bedGroup.add(cotFrame);
+
+  const mattressGeo = new THREE.BoxGeometry(0.94, 0.16, 1.78);
+  const mattress = new THREE.Mesh(mattressGeo, linenMattressMat);
+  mattress.position.y = 0.28;
+  mattress.receiveShadow = true;
+  bedGroup.add(mattress);
+
+  const blanketGeo = new THREE.BoxGeometry(0.98, 0.11, 1.18);
+  const blanket = new THREE.Mesh(blanketGeo, woolBlanketMat);
+  blanket.position.set(0, 0.34, 0.26);
+  blanket.castShadow = true;
+  bedGroup.add(blanket);
+
+  const pillowGeo = new THREE.BoxGeometry(0.68, 0.14, 0.34);
+  const pillow = new THREE.Mesh(pillowGeo, leatherMat);
+  pillow.position.set(0, 0.40, -0.64);
+  pillow.rotation.x = 0.14;
+  bedGroup.add(pillow);
+
+  // (c) Iron-Bound Oak Expedition Chest (back-center)
+  const chestGroup = new THREE.Group();
+  chestGroup.position.set(-0.22, 0.11, -1.58);
+  chestGroup.rotation.y = 0.12;
+  tentGroup.add(chestGroup);
+
+  const chestBoxGeo = new THREE.BoxGeometry(0.96, 0.48, 0.56);
+  const chestBox = new THREE.Mesh(chestBoxGeo, oakPlankMat);
+  chestBox.position.y = 0.24;
+  chestBox.castShadow = true;
+  chestBox.receiveShadow = true;
+  chestGroup.add(chestBox);
+
+  const chestLidGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.96, 12, 1, false, 0, Math.PI);
+  chestLidGeo.rotateZ(Math.PI / 2);
+  const chestLid = new THREE.Mesh(chestLidGeo, oakPlankMat);
+  chestLid.position.y = 0.48;
+  chestLid.castShadow = true;
+  chestGroup.add(chestLid);
+
+  const strapGeo = new THREE.BoxGeometry(0.065, 0.50, 0.59);
+  for (const sx of [-0.34, 0.34]) {
+    const strap = new THREE.Mesh(strapGeo, forgedIronMat);
+    strap.position.set(sx, 0.25, 0);
+    chestGroup.add(strap);
+  }
+  const claspGeo = new THREE.BoxGeometry(0.11, 0.14, 0.06);
+  const clasp = new THREE.Mesh(claspGeo, brushedGoldMat);
+  clasp.position.set(0, 0.42, 0.29);
+  chestGroup.add(clasp);
+
+  // (d) Real Suspended Hexagonal Wrought-Iron Camp Lantern (NO floating white ball!)
+  const hangLantern = new THREE.Group();
+  hangLantern.position.set(0.0, 2.08, 0.85);
+  const chainGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.92, 6);
+  const chain = new THREE.Mesh(chainGeo, forgedIronMat);
+  chain.position.y = 0.62;
+  hangLantern.add(chain);
+  const lCapGeo = new THREE.ConeGeometry(0.21, 0.18, 6);
+  const lCap = new THREE.Mesh(lCapGeo, forgedIronMat);
+  lCap.position.y = 0.15;
+  hangLantern.add(lCap);
+  const lGlassGeo = new THREE.CylinderGeometry(0.135, 0.105, 0.26, 6);
+  const lGlass = new THREE.Mesh(lGlassGeo, campGlowMat);
+  lGlass.position.y = -0.02;
+  hangLantern.add(lGlass);
+  const lPanGeo = new THREE.CylinderGeometry(0.13, 0.08, 0.07, 6);
+  const lPan = new THREE.Mesh(lPanGeo, forgedIronMat);
+  lPan.position.y = -0.18;
+  hangLantern.add(lPan);
+  const lRibGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.29, 5);
+  for (let r = 0; r < 6; r++) {
+    const ra = (r / 6) * Math.PI * 2;
+    const rib = new THREE.Mesh(lRibGeo, forgedIronMat);
+    rib.position.set(Math.cos(ra) * 0.13, -0.02, Math.sin(ra) * 0.13);
+    hangLantern.add(rib);
+  }
+  tentGroup.add(hangLantern);
+
+  // Warm cozy interior lantern illumination bathing the Persian rug, map desk & bedroll
+  const tentInteriorLight = new THREE.PointLight(0xffa042, 5.2, 11.5, 1.5);
+  tentInteriorLight.position.set(0, 1.85, 0.45);
+  tentGroup.add(tentInteriorLight);
+
+  // 5. Blazing 3D Campfire Clearing (placed cleanly beside the tent entrance — zero clipping!)
+  const fireX = 2.05;
+  const fireZ = 1.68;
+  const stoneRingGeo = new THREE.DodecahedronGeometry(0.30, 1);
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2;
     const st = new THREE.Mesh(stoneRingGeo, stoneMat);
-    st.position.set(1.3 + Math.cos(a) * 1.08, 0.14, 1.15 + Math.sin(a) * 1.08);
-    st.scale.set(1.15, 0.68, 0.95);
+    st.position.set(fireX + Math.cos(a) * 1.02, 0.14, fireZ + Math.sin(a) * 1.02);
+    st.scale.set(1.12, 0.65, 0.94);
     st.rotation.set(i * 0.5, a, i * 0.3);
     st.castShadow = true;
     st.receiveShadow = true;
     campGroup.add(st);
   }
 
-  const logGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.55, 10);
+  const logGeo = new THREE.CylinderGeometry(0.10, 0.12, 1.48, 10);
   for (let i = 0; i < 4; i++) {
     const lg = new THREE.Mesh(logGeo, barkMat);
     const a = (i / 4) * Math.PI + 0.3;
-    lg.position.set(1.3 + Math.cos(a) * 0.14, 0.24, 1.15 + Math.sin(a) * 0.14);
+    lg.position.set(fireX + Math.cos(a) * 0.14, 0.22, fireZ + Math.sin(a) * 0.14);
     lg.rotation.set(Math.PI / 2 - 0.32, a, 0.22);
     campGroup.add(lg);
   }
 
-  const campFire = create3DBurningFire(1.08, 1.2, fireMaterials, smokeMaterials, disposables);
-  campFire.group.position.set(1.3, 0.16, 1.15);
-  campGroup.add(campFire.group);
+  // Glowing ember bed nestled under the crossed campfire logs
+  const campCoalGeo = new THREE.SphereGeometry(0.54, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const campCoalMat = new THREE.MeshStandardMaterial({
+    color: 0x3b1206,
+    emissive: 0xff4c0c,
+    emissiveIntensity: 2.0,
+    roughness: 0.92,
+  });
+  const campCoals = new THREE.Mesh(campCoalGeo, campCoalMat);
+  campCoals.position.set(fireX, 0.08, fireZ);
+  campCoals.scale.y = 0.36;
+  campGroup.add(campCoals);
 
-  // Heroic Forged Greatsword planted into a smooth mossy riverbank boulder
-  const swordRockGeo = new THREE.IcosahedronGeometry(0.95, 2);
+  // Wooden Cooking Tripod (poles crossing cleanly at apex y = 2.36) + Suspended Cast-Iron Cauldron
+  const tripodBaseR = 0.92;
+  const apexY = 2.36;
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const sampleBase = new THREE.Vector3(tripodBaseR, 0.0, 0);
+  const sampleTip = new THREE.Vector3(-0.08, apexY + 0.20, 0);
+  const tripodPoleLen = sampleBase.distanceTo(sampleTip);
+  const tripodPoleGeo = new THREE.CylinderGeometry(0.030, 0.044, tripodPoleLen, 8);
+  for (let tp = 0; tp < 3; tp++) {
+    const ta = (tp / 3) * Math.PI * 2 + 0.4;
+    const basePt = new THREE.Vector3(fireX + Math.cos(ta) * tripodBaseR, 0.0, fireZ + Math.sin(ta) * tripodBaseR);
+    const tipPt = new THREE.Vector3(fireX - Math.cos(ta) * 0.08, apexY + 0.20, fireZ - Math.sin(ta) * 0.08);
+    const dir = new THREE.Vector3().subVectors(tipPt, basePt).normalize();
+    const pole = new THREE.Mesh(tripodPoleGeo, barkMat);
+    pole.position.addVectors(basePt, tipPt).multiplyScalar(0.5);
+    pole.quaternion.setFromUnitVectors(upAxis, dir);
+    pole.castShadow = true;
+    campGroup.add(pole);
+  }
+  const tripodLashGeo = new THREE.TorusGeometry(0.075, 0.022, 8, 16);
+  tripodLashGeo.rotateX(Math.PI / 2);
+  const tripodLash = new THREE.Mesh(tripodLashGeo, forgedIronMat);
+  tripodLash.position.set(fireX, apexY, fireZ);
+  campGroup.add(tripodLash);
+
+  // Chain from tripod apex (y = 2.36) down to cauldron bail handle (y = 1.84)
+  const potChainGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.54, 6);
+  const potChain = new THREE.Mesh(potChainGeo, forgedIronMat);
+  potChain.position.set(fireX, 2.10, fireZ);
+  campGroup.add(potChain);
+
+  // Cast-iron cauldron suspended cleanly above the flames (bottom at y = 1.02m, lip at y = 1.54m)
+  const cauldronGeo = new THREE.SphereGeometry(0.34, 20, 14, 0, Math.PI * 2, 1.02, Math.PI - 1.02);
+  const cauldron = new THREE.Mesh(cauldronGeo, forgedIronMat);
+  cauldron.position.set(fireX, 1.36, fireZ);
+  cauldron.castShadow = true;
+  campGroup.add(cauldron);
+
+  const cauldronRimGeo = new THREE.TorusGeometry(0.292, 0.030, 8, 24);
+  cauldronRimGeo.rotateX(Math.PI / 2);
+  const cauldronRim = new THREE.Mesh(cauldronRimGeo, forgedIronMat);
+  cauldronRim.position.set(fireX, 1.54, fireZ);
+  campGroup.add(cauldronRim);
+
+  const cauldronHandleGeo = new THREE.TorusGeometry(0.30, 0.014, 8, 20, Math.PI);
+  const cauldronHandle = new THREE.Mesh(cauldronHandleGeo, forgedIronMat);
+  cauldronHandle.position.set(fireX, 1.54, fireZ);
+  cauldronHandle.rotation.y = 0.45;
+  campGroup.add(cauldronHandle);
+
+  const stewGeo = new THREE.CircleGeometry(0.275, 18);
+  stewGeo.rotateX(-Math.PI / 2);
+  const stewMat = new THREE.MeshStandardMaterial({
+    color: 0x3a2012,
+    roughness: 0.25,
+    metalness: 0.08,
+  });
+  const stew = new THREE.Mesh(stewGeo, stewMat);
+  stew.position.set(fireX, 1.49, fireZ);
+  campGroup.add(stew);
+
+  // Two Weathered Split-Log Camp Benches inviting guests around the campfire
+  const benchLogGeo = new THREE.CylinderGeometry(0.22, 0.24, 1.85, 12);
+  benchLogGeo.rotateZ(Math.PI / 2);
+  const bench1 = new THREE.Mesh(benchLogGeo, barkMat);
+  bench1.position.set(0.62, 0.22, 3.05);
+  bench1.rotation.y = 0.58;
+  bench1.castShadow = true;
+  bench1.receiveShadow = true;
+  const bench2 = new THREE.Mesh(benchLogGeo, barkMat);
+  bench2.position.set(3.45, 0.22, 2.35);
+  bench2.rotation.y = -0.85;
+  bench2.castShadow = true;
+  bench2.receiveShadow = true;
+  campGroup.add(bench1, bench2);
+
+  // Compact low hearth flames (plane top at y = 0.98m, visible tips ~0.86m) strictly below cauldron bottom (y = 1.02m)
+  const campFire = create3DBurningFire(0.40, 1.2, fireMaterials, smokeMaterials, disposables);
+  campFire.group.position.set(fireX, 0.12, fireZ);
+  campFire.light.intensity = 6.2;
+  campFire.light.distance = 22;
+  campGroup.add(campFire.group);
+  disposables.push(
+    campCoalGeo,
+    campCoalMat,
+    tripodLashGeo,
+    cauldronRimGeo,
+    cauldronHandleGeo,
+    stewGeo,
+    stewMat
+  );
+
+  // 6. Heroic Forged Greatsword planted into a smooth mossy riverbank boulder
+  const swordRockGeo = new THREE.IcosahedronGeometry(0.92, 2);
+  applyWorldBoxUVs(swordRockGeo, 5.2);
   const swordRock = new THREE.Mesh(swordRockGeo, stoneMat);
-  swordRock.position.set(2.85, 0.35, -0.45);
-  swordRock.scale.set(1.2, 0.72, 1.05);
+  swordRock.position.set(3.15, 0.34, -0.78);
+  swordRock.scale.set(1.18, 0.70, 1.05);
   swordRock.castShadow = true;
   swordRock.receiveShadow = true;
   campGroup.add(swordRock);
@@ -497,19 +1127,61 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
   pommelMesh.position.y = 2.82;
   swordGroup.add(pommelMesh);
 
-  swordGroup.position.set(2.85, 0.45, -0.45);
+  swordGroup.position.set(3.15, 0.44, -0.78);
   swordGroup.rotation.set(0.08, -0.55, -0.14);
   campGroup.add(swordGroup);
 
   disposables.push(
-    tentGeo,
-    trimGeo,
+    tentCanvasMat,
+    oakPlankMat,
+    hempRopeMat,
+    rugMat,
+    mapMat,
+    woolBlanketMat,
+    linenMattressMat,
+    campGlowMat,
+    deckGeo,
+    rugGeo,
+    roofGeo,
+    wallGeo,
+    tieBackGeo,
+    cordRingGeo,
+    mastGeo,
     finialGeo,
-    poleGeo,
-    campLanternGeo,
-    campLanternMat,
+    pennantGeo,
+    sidePoleGeo,
+    stakeGeo,
+    ropeGeo,
+    tableTopGeo,
+    legGeo,
+    stretcherGeo,
+    mapPlaneGeo,
+    scrollEndGeo,
+    bookGeo,
+    holderGeo,
+    waxGeo,
+    flameTipGeo,
+    stoolSeatGeo,
+    stoolLegGeo,
+    cotFrameGeo,
+    mattressGeo,
+    blanketGeo,
+    pillowGeo,
+    chestBoxGeo,
+    chestLidGeo,
+    strapGeo,
+    claspGeo,
+    chainGeo,
+    lCapGeo,
+    lGlassGeo,
+    lPanGeo,
+    lRibGeo,
     stoneRingGeo,
     logGeo,
+    tripodPoleGeo,
+    potChainGeo,
+    cauldronGeo,
+    benchLogGeo,
     swordRockGeo,
     bladeGeo,
     guardGeo,
@@ -521,61 +1193,156 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
 
   // =========================================================================
   // 02. PORTAIL RUNIQUE ANCIEN ('experiences' / Expériences)
-  //     Sculpted Pointed Gothic Stone Archway + True 3D Swirling Cyan Vortex + Pillars
+  //     Sculpted Multi-Order Ancient Stone Archway + Carved Keystone & Rune Crystals +
+  //     100% Seamless Cartesian Spiral Astral Vortex (ZERO atan seam!) +
+  //     Orbiting Floating Runic Stone Shards + Flanking Carved Obelisk Pillars
   // =========================================================================
   const portalPos = new THREE.Vector3(11.4, groundHeightAt(11.4, -28), -28);
   const portalGroup = new THREE.Group();
   portalGroup.rotation.y = -0.62;
 
-  // Stepped mossy stone dais
-  const dais1Geo = new THREE.CylinderGeometry(3.8, 4.15, 0.42, 28);
-  const dais2Geo = new THREE.CylinderGeometry(3.15, 3.45, 0.36, 28);
-  const dais1 = new THREE.Mesh(dais1Geo, stoneMat);
-  dais1.position.y = 0.21;
+  // Stepped circular cut-stone sanctuary dais with world-scale masonry UVs
+  const dais1Geo = new THREE.CylinderGeometry(4.1, 4.45, 0.44, 32);
+  applyWorldBoxUVs(dais1Geo, 5.8);
+  const dais2Geo = new THREE.CylinderGeometry(3.35, 3.65, 0.36, 32);
+  applyWorldBoxUVs(dais2Geo, 5.4);
+  const dais1 = new THREE.Mesh(dais1Geo, darkStoneMat);
+  dais1.position.y = 0.22;
+  dais1.castShadow = true;
   dais1.receiveShadow = true;
   const dais2 = new THREE.Mesh(dais2Geo, stoneMat);
-  dais2.position.y = 0.58;
+  dais2.position.y = 0.60;
+  dais2.castShadow = true;
   dais2.receiveShadow = true;
   portalGroup.add(dais1, dais2);
 
-  // Carved pointed Gothic archway (ExtrudeGeometry with clean bevels & hollow inner arch)
+  // Carved stone entrance stairs leading up onto the circular portal dais
+  const pStair1Geo = new THREE.BoxGeometry(2.9, 0.26, 0.72);
+  applyWorldBoxUVs(pStair1Geo, 4.8);
+  const pStair2Geo = new THREE.BoxGeometry(2.5, 0.26, 0.68);
+  applyWorldBoxUVs(pStair2Geo, 4.8);
+  const pStair1 = new THREE.Mesh(pStair1Geo, darkStoneMat);
+  pStair1.position.set(0, 0.13, 4.35);
+  pStair1.receiveShadow = true;
+  const pStair2 = new THREE.Mesh(pStair2Geo, stoneMat);
+  pStair2.position.set(0, 0.42, 3.72);
+  pStair2.receiveShadow = true;
+  portalGroup.add(pStair1, pStair2);
+
+  // Outer Sculpted Pointed Gothic Archway + Recessed Dark Inner Archivolt Molding
   const archShape = new THREE.Shape();
-  archShape.moveTo(-2.35, 0);
-  archShape.lineTo(-2.35, 3.2);
-  archShape.quadraticCurveTo(-2.25, 5.45, 0, 6.45);
-  archShape.quadraticCurveTo(2.25, 5.45, 2.35, 3.2);
-  archShape.lineTo(2.35, 0);
-  archShape.lineTo(1.48, 0);
-  archShape.lineTo(1.48, 3.05);
-  archShape.quadraticCurveTo(1.42, 4.7, 0, 5.48);
-  archShape.quadraticCurveTo(-1.42, 4.7, -1.48, 3.05);
-  archShape.lineTo(-1.48, 0);
+  archShape.moveTo(-2.55, 0);
+  archShape.lineTo(-2.55, 3.3);
+  archShape.quadraticCurveTo(-2.42, 5.65, 0, 6.72);
+  archShape.quadraticCurveTo(2.42, 5.65, 2.55, 3.3);
+  archShape.lineTo(2.55, 0);
+  archShape.lineTo(1.70, 0);
+  archShape.lineTo(1.70, 3.18);
+  archShape.quadraticCurveTo(1.62, 4.92, 0, 5.76);
+  archShape.quadraticCurveTo(-1.62, 4.92, -1.70, 3.18);
+  archShape.lineTo(-1.70, 0);
   archShape.closePath();
 
   const archGeo = new THREE.ExtrudeGeometry(archShape, {
-    depth: 0.92,
+    depth: 1.04,
     bevelEnabled: true,
-    bevelThickness: 0.14,
-    bevelSize: 0.12,
-    bevelSegments: 4,
-    curveSegments: 24,
+    bevelThickness: 0.12,
+    bevelSize: 0.10,
+    bevelSegments: 3,
+    curveSegments: 28,
   });
-  archGeo.translate(0, 0.72, -0.46);
+  archGeo.translate(0, 0.76, -0.52);
+  applyWorldBoxUVs(archGeo, 6.2);
   const archMesh = new THREE.Mesh(archGeo, stoneMat);
   archMesh.castShadow = true;
   archMesh.receiveShadow = true;
   portalGroup.add(archMesh);
 
-  // True 3D Swirling Arcane Vortex filling the exact inner pointed arch!
+  // Recessed inner dark-granite carved portal molding frame
+  const innerArchShape = new THREE.Shape();
+  innerArchShape.moveTo(-1.74, 0);
+  innerArchShape.lineTo(-1.74, 3.18);
+  innerArchShape.quadraticCurveTo(-1.65, 4.96, 0, 5.80);
+  innerArchShape.quadraticCurveTo(1.65, 4.96, 1.74, 3.18);
+  innerArchShape.lineTo(1.74, 0);
+  innerArchShape.lineTo(1.42, 0);
+  innerArchShape.lineTo(1.42, 3.06);
+  innerArchShape.quadraticCurveTo(1.36, 4.65, 0, 5.42);
+  innerArchShape.quadraticCurveTo(-1.36, 4.65, -1.42, 3.06);
+  innerArchShape.lineTo(-1.42, 0);
+  innerArchShape.closePath();
+
+  const innerArchGeo = new THREE.ExtrudeGeometry(innerArchShape, {
+    depth: 1.24,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 2,
+    curveSegments: 28,
+  });
+  innerArchGeo.translate(0, 0.76, -0.62);
+  applyWorldBoxUVs(innerArchGeo, 5.4);
+  const innerArchMesh = new THREE.Mesh(innerArchGeo, darkStoneMat);
+  innerArchMesh.castShadow = true;
+  innerArchMesh.receiveShadow = true;
+  portalGroup.add(innerArchMesh);
+
+  // Heavy carved stone pier plinth bases + proud central pointed Keystone
+  const archPlinthGeo = new THREE.BoxGeometry(1.38, 0.82, 1.56);
+  applyWorldBoxUVs(archPlinthGeo, 4.8);
+  for (const side of [-1, 1]) {
+    const pl = new THREE.Mesh(archPlinthGeo, darkStoneMat);
+    pl.position.set(side * 2.12, 1.15, 0);
+    pl.castShadow = true;
+    pl.receiveShadow = true;
+    portalGroup.add(pl);
+  }
+  const archKeystoneGeo = new THREE.BoxGeometry(0.68, 1.05, 1.44);
+  applyWorldBoxUVs(archKeystoneGeo, 4.4);
+  const archKeystone = new THREE.Mesh(archKeystoneGeo, darkStoneMat);
+  archKeystone.position.set(0, 7.12, 0);
+  archKeystone.castShadow = true;
+  portalGroup.add(archKeystone);
+
+  // Glowing cyan arcane rune crystals inlaid directly into the carved stone archway
+  const runeCrystalMat = new THREE.MeshStandardMaterial({
+    color: 0x8ef0ff,
+    emissive: 0x26c6ff,
+    emissiveIntensity: 3.0,
+    roughness: 0.16,
+    metalness: 0.15,
+  });
+  const runeCrystalGeo = new THREE.OctahedronGeometry(0.16, 0);
+  const archRuneCoords: [number, number][] = [
+    [-2.12, 2.2],
+    [-2.12, 3.6],
+    [-1.78, 5.05],
+    [-0.98, 6.18],
+    [0.0, 7.12],
+    [0.98, 6.18],
+    [1.78, 5.05],
+    [2.12, 3.6],
+    [2.12, 2.2],
+  ];
+  for (const [rx, ry] of archRuneCoords) {
+    for (const faceZ of [-0.64, 0.64]) {
+      const crys = new THREE.Mesh(runeCrystalGeo, runeCrystalMat);
+      crys.position.set(rx, ry, faceZ);
+      crys.scale.set(0.75, 1.35, 0.55);
+      portalGroup.add(crys);
+    }
+  }
+
+  // 100% SEAMLESS 3D Swirling Astral Portal Vortex (Pure Cartesian Domain-Warped Spiral — ZERO atan seam!)
   const vortexShape = new THREE.Shape();
-  vortexShape.moveTo(-1.52, 0);
-  vortexShape.lineTo(-1.52, 3.08);
-  vortexShape.quadraticCurveTo(-1.44, 4.76, 0, 5.54);
-  vortexShape.quadraticCurveTo(1.44, 4.76, 1.52, 3.08);
-  vortexShape.lineTo(1.52, 0);
+  vortexShape.moveTo(-1.46, 0);
+  vortexShape.lineTo(-1.46, 3.08);
+  vortexShape.quadraticCurveTo(-1.38, 4.70, 0, 5.46);
+  vortexShape.quadraticCurveTo(1.38, 4.70, 1.46, 3.08);
+  vortexShape.lineTo(1.46, 0);
   vortexShape.closePath();
-  const vortexGeo = new THREE.ShapeGeometry(vortexShape, 24);
-  vortexGeo.translate(0, 0.72, 0);
+  const vortexGeo = new THREE.ShapeGeometry(vortexShape, 28);
+  vortexGeo.translate(0, 0.76, 0);
 
   const portalVortexUniforms = { uTime: { value: 0 }, uMagic: { value: 0.3 } };
   const vortexMat = new THREE.ShaderMaterial({
@@ -586,7 +1353,7 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
     vertexShader: /* glsl */ `
       varying vec2 vLocal;
       void main() {
-        vLocal = position.xy - vec2(0.0, 3.25);
+        vLocal = position.xy - vec2(0.0, 3.30);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -605,97 +1372,188 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
       float fbm(vec2 p) {
         float v = 0.0; float a = 0.5;
         for (int i = 0; i < 4; i++) {
-          v += a * noise(p); p = p * 2.02 + vec2(1.3, 4.1); a *= 0.5;
+          v += a * noise(p); p = p * 2.03 + vec2(1.7, 4.3); a *= 0.5;
         }
         return v;
       }
+      mat2 rot2(float a) {
+        float c = cos(a); float s = sin(a);
+        return mat2(c, -s, s, c);
+      }
 
       void main() {
-        vec2 p = vLocal * vec2(0.68, 0.36);
+        // Normalized portal coordinates centered in the archway
+        vec2 p = vLocal * vec2(0.70, 0.39);
         float r = length(p);
-        float ang = atan(p.y, p.x);
-        float swirl = fbm(vec2(ang * 2.2 + r * 5.4 - uTime * 1.35, r * 4.2 - uTime * 0.75));
-        float mist = fbm(vec2(p.x * 3.5 + uTime * 0.4, p.y * 3.5 - uTime * 0.55));
-        float core = exp(-r * r * 2.8);
 
-        vec3 deep = vec3(0.08, 0.24, 0.38);
-        vec3 cyan = vec3(0.38, 0.86, 1.0);
-        vec3 white = vec3(0.92, 0.98, 1.0);
-        vec3 col = mix(deep, cyan, smoothstep(0.25, 0.78, swirl));
-        col = mix(col, white, core * 0.65 + smoothstep(0.62, 0.92, mist * swirl) * 0.55);
+        // Seamless Cartesian differential rotation (stronger twist near core, ZERO atan branch cut!)
+        vec2 sp1 = rot2(r * 3.4 - uTime * 1.15) * p;
+        vec2 sp2 = rot2(-r * 2.1 + uTime * 0.65) * p;
 
-        float alpha = clamp(0.74 + swirl * 0.22 + uMagic * 0.1, 0.0, 0.96);
-        gl_FragColor = vec4(col * (1.1 + uMagic * 0.35), alpha);
+        // Multi-layered domain-warped astral nebula plasma
+        vec2 warp = vec2(
+          fbm(sp1 * 2.6 + vec2(uTime * 0.28, -uTime * 0.22)),
+          fbm(sp2 * 3.0 + vec2(-uTime * 0.24, uTime * 0.31))
+        );
+        float nebula = fbm(sp1 * 3.2 + (warp - 0.5) * 1.9);
+        float tendrils = fbm(sp2 * 5.2 - (warp - 0.5) * 2.2 - vec2(0.0, uTime * 0.45));
+
+        // Soft pulsing concentric arcane energy ripples (pure radial distance r -> 100% seamless)
+        float pulseWave = 0.5 + 0.5 * sin(r * 14.0 - uTime * 3.4 + nebula * 3.2);
+        float core = exp(-r * r * 3.2);
+        float rimFade = smoothstep(1.08, 0.52, r);
+
+        vec3 abyssIndigo = vec3(0.04, 0.10, 0.24);
+        vec3 astralBlue  = vec3(0.10, 0.46, 0.78);
+        vec3 arcaneCyan  = vec3(0.38, 0.88, 1.00);
+        vec3 starWhite   = vec3(0.92, 0.98, 1.00);
+
+        vec3 col = mix(abyssIndigo, astralBlue, smoothstep(0.22, 0.72, nebula));
+        col = mix(col, arcaneCyan, smoothstep(0.45, 0.86, tendrils * 0.75 + pulseWave * 0.35));
+        col = mix(col, starWhite, clamp(core * 0.72 + smoothstep(0.68, 0.94, nebula * tendrils * 1.35) * 0.65, 0.0, 1.0));
+
+        // Delicate sparkling star motes swirling inside the portal rift
+        float starField = pow(noise(sp1 * 18.0 + warp * 2.0), 10.0) * 1.8;
+        col += starWhite * starField * rimFade;
+
+        float alpha = clamp((0.68 + nebula * 0.26 + core * 0.14) * mix(0.65, 1.0, rimFade), 0.0, 0.96);
+        gl_FragColor = vec4(col * (1.05 + uMagic * 0.32), alpha);
       }
     `,
   });
   const vortexMesh = new THREE.Mesh(vortexGeo, vortexMat);
   portalGroup.add(vortexMesh);
 
-  // Orbiting glowing cyan runic ring hovering in front of the portal
-  const portalRuneGeo = new THREE.RingGeometry(1.72, 2.25, 48);
-  const portalRuneMat = new THREE.MeshBasicMaterial({
-    map: pbr.runeCircle,
-    color: 0x62dcff,
-    transparent: true,
-    opacity: 0.78,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const portalRuneRing = new THREE.Mesh(portalRuneGeo, portalRuneMat);
-  portalRuneRing.position.set(0, 3.4, 0.56);
+  // Orbiting Floating 3D Runic Stone Monolith Shards (replaces flat sticker ring!)
+  const portalRuneRing = new THREE.Group();
+  portalRuneRing.position.set(0, 3.75, 0.0);
+  const shardGeo = new THREE.DodecahedronGeometry(0.24, 0);
+  applyWorldBoxUVs(shardGeo, 4.0);
+  const shardBandGeo = new THREE.TorusGeometry(0.22, 0.025, 6, 12);
+  for (let s = 0; s < 6; s++) {
+    const a = (s / 6) * Math.PI * 2;
+    const shard = new THREE.Mesh(shardGeo, darkStoneMat);
+    const rad = 2.65 + (s % 2) * 0.35;
+    shard.position.set(Math.cos(a) * rad, Math.sin(a) * rad * 0.92, Math.sin(a * 2) * 0.45);
+    shard.scale.set(0.72, 1.48, 0.68);
+    shard.rotation.set(s * 0.5, a, s * 0.3);
+    shard.castShadow = true;
+
+    const band = new THREE.Mesh(shardBandGeo, runeCrystalMat);
+    band.rotation.x = Math.PI / 2;
+    shard.add(band);
+    portalRuneRing.add(shard);
+  }
   portalGroup.add(portalRuneRing);
 
-  // Flanking weathered fluted stone pillars
-  const pillarGeo = new THREE.CylinderGeometry(0.32, 0.38, 3.2, 16);
+  // Flanking Carved Ancient Obelisk Pillars with Glowing Cyan Sentinel Crystals
+  const pillarGeo = new THREE.CylinderGeometry(0.30, 0.40, 3.25, 12);
+  applyWorldBoxUVs(pillarGeo, 5.2);
+  const pillarCapGeo = new THREE.BoxGeometry(0.86, 0.26, 0.86);
+  applyWorldBoxUVs(pillarCapGeo, 4.4);
   for (const side of [-1, 1]) {
+    const hScale = side < 0 ? 1.0 : 0.78;
     const pil = new THREE.Mesh(pillarGeo, stoneMat);
-    pil.position.set(side * 2.85, 1.6, 1.15);
-    pil.scale.y = side < 0 ? 1.0 : 0.72;
+    pil.position.set(side * 3.15, 1.62 * hScale, 1.35);
+    pil.scale.y = hScale;
     pil.castShadow = true;
     pil.receiveShadow = true;
     portalGroup.add(pil);
+
+    const pCap = new THREE.Mesh(pillarCapGeo, darkStoneMat);
+    pCap.position.set(side * 3.15, 3.28 * hScale, 1.35);
+    portalGroup.add(pCap);
+
+    const pCrystal = new THREE.Mesh(runeCrystalGeo, runeCrystalMat);
+    pCrystal.position.set(side * 3.15, 3.28 * hScale + 0.42, 1.35);
+    pCrystal.scale.set(1.1, 2.0, 1.1);
+    portalGroup.add(pCrystal);
   }
 
-  const portalLight = new THREE.PointLight(0x52d4ff, 7.5, 24, 1.5);
-  portalLight.position.set(0, 3.4, 1.6);
+  const portalLight = new THREE.PointLight(0x52d4ff, 7.8, 26, 1.45);
+  portalLight.position.set(0, 3.6, 1.8);
   portalGroup.add(portalLight);
 
-  disposables.push(dais1Geo, dais2Geo, archGeo, vortexGeo, vortexMat, portalRuneGeo, portalRuneMat, pillarGeo);
-  registerLandmark('experiences', portalGroup, portalPos, 7.6, 4.4, 7.2, 0x5ad4ff, portalLight, 7.5);
+  disposables.push(
+    dais1Geo,
+    dais2Geo,
+    pStair1Geo,
+    pStair2Geo,
+    archGeo,
+    innerArchGeo,
+    archPlinthGeo,
+    archKeystoneGeo,
+    runeCrystalMat,
+    runeCrystalGeo,
+    vortexGeo,
+    vortexMat,
+    shardGeo,
+    shardBandGeo,
+    pillarGeo,
+    pillarCapGeo
+  );
+  registerLandmark('experiences', portalGroup, portalPos, 7.8, 4.6, 7.6, 0x5ad4ff, portalLight, 7.8);
 
   // =========================================================================
   // 03. LA FORGE D'ADAMANTINE ('skills' / Compétences)
-  //     Stepped Obsidian Dais + Flowing Molten Lava Trench + Sculpted Runic Anvil + Twin Braziers
+  //     Basalt Masonry Dais + Seamless Molten Lava Moat + Stone Footbridge +
+  //     Iron-Banded Oak Stump + World-UV Adamantine Anvil + Flush Sculpted
+  //     Blacksmith Hammer (ZERO clipping!) + Glowing Ingot + Quench Barrel
   // =========================================================================
   const forgePos = new THREE.Vector3(-10.8, groundHeightAt(-10.8, -52), -52);
   const forgeGroup = new THREE.Group();
   forgeGroup.rotation.y = 0.45;
 
-  // Stepped dark masonry forge platform
-  const fBaseGeo = new THREE.CylinderGeometry(4.4, 4.85, 0.55, 28);
-  const fInnerGeo = new THREE.CylinderGeometry(2.35, 2.6, 0.95, 24);
+  // Dedicated dark hand-forged adamantine steel material (rich brushed metal grain, never smeared)
+  const adamantineSteelMat = new THREE.MeshPhysicalMaterial({
+    map: pbr.metal.albedo,
+    normalMap: pbr.metal.normal,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    roughnessMap: pbr.metal.roughness,
+    color: 0x626a74,
+    metalness: 0.90,
+    roughness: 0.36,
+    clearcoat: 0.22,
+  });
+
+  // Stepped carved volcanic basalt forge platform with clean world-scale box UVs (zero radial stretching!)
+  const fBaseGeo = new THREE.CylinderGeometry(4.55, 4.95, 0.56, 32);
+  applyWorldBoxUVs(fBaseGeo, 6.2);
+  const fInnerGeo = new THREE.CylinderGeometry(2.38, 2.62, 0.92, 28);
+  applyWorldBoxUVs(fInnerGeo, 5.2);
+  const fCurbGeo = new THREE.TorusGeometry(4.12, 0.26, 10, 36);
+  fCurbGeo.rotateX(Math.PI / 2);
+  applyWorldBoxUVs(fCurbGeo, 4.8);
+  const fBridgeGeo = new THREE.BoxGeometry(2.15, 0.34, 2.25);
+  applyWorldBoxUVs(fBridgeGeo, 4.6);
+
   const fBase = new THREE.Mesh(fBaseGeo, darkStoneMat);
-  fBase.position.y = 0.275;
+  fBase.position.y = 0.28;
   fBase.receiveShadow = true;
   const fInner = new THREE.Mesh(fInnerGeo, darkStoneMat);
-  fInner.position.y = 0.92;
+  fInner.position.y = 0.94;
   fInner.castShadow = true;
   fInner.receiveShadow = true;
-  forgeGroup.add(fBase, fInner);
+  const fCurb = new THREE.Mesh(fCurbGeo, stoneMat);
+  fCurb.position.y = 0.62;
+  fCurb.castShadow = true;
+  fCurb.receiveShadow = true;
+  const fBridge = new THREE.Mesh(fBridgeGeo, stoneMat);
+  fBridge.position.set(0, 0.68, 3.25);
+  fBridge.castShadow = true;
+  fBridge.receiveShadow = true;
+  forgeGroup.add(fBase, fInner, fCurb, fBridge);
 
-  // Flowing Molten Lava Ring Trench around the anvil!
-  const lavaGeo = new THREE.RingGeometry(2.55, 3.9, 48);
+  // Seamless Molten Lava Moat (Pure Cartesian domain-warped volcanic crust — ZERO atan seam!)
+  const lavaGeo = new THREE.RingGeometry(2.48, 4.02, 56);
   lavaGeo.rotateX(-Math.PI / 2);
   const lavaUniforms = { uTime: { value: 0 } };
   const lavaMat = new THREE.ShaderMaterial({
     uniforms: lavaUniforms,
     vertexShader: /* glsl */ `
-      varying vec2 vUv;
       varying vec3 vPos;
       void main() {
-        vUv = uv; vPos = position;
+        vPos = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -711,20 +1569,38 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
       }
       float fbm(vec2 p) {
         float v = 0.0; float a = 0.5;
-        for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.04; a *= 0.5; }
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.04 + vec2(2.3, 1.7); a *= 0.5; }
         return v;
       }
+      mat2 rot2(float a) {
+        float c = cos(a); float s = sin(a);
+        return mat2(c, -s, s, c);
+      }
       void main() {
-        float ang = atan(vPos.z, vPos.x);
+        // Seamless slowly circulating Cartesian coordinates (zero branch cut!)
+        vec2 p = rot2(uTime * 0.14) * vPos.xz * 0.85;
+        vec2 p2 = rot2(-uTime * 0.09) * vPos.xz * 1.45;
+        vec2 warp = vec2(fbm(p + vec2(uTime * 0.12, 0.0)), fbm(p2 - vec2(0.0, uTime * 0.14)));
+        float magmaField = fbm(p * 1.65 + (warp - 0.5) * 1.5);
+        float cracks = 1.0 - smoothstep(0.0, 0.28, abs(magmaField - 0.52));
+
+        // Cooled dark obsidian crust plates floating over incandescent magma fissures
+        vec3 basaltCrust = vec3(0.07, 0.04, 0.03);
+        vec3 deepEmber   = vec3(0.72, 0.14, 0.01);
+        vec3 brightMagma = vec3(1.00, 0.44, 0.04);
+        vec3 whiteHot    = vec3(1.00, 0.90, 0.46);
+
+        float heat = clamp(cracks * 0.78 + smoothstep(0.42, 0.78, magmaField) * 0.55, 0.0, 1.0);
+        vec3 col = mix(basaltCrust, deepEmber, smoothstep(0.18, 0.48, heat));
+        col = mix(col, brightMagma, smoothstep(0.45, 0.76, heat));
+        col = mix(col, whiteHot, smoothstep(0.76, 0.96, heat));
+
+        // Cooler darker edge right where magma touches the stone walls
         float r = length(vPos.xz);
-        float flow = fbm(vec2(ang * 3.5 - uTime * 0.45, r * 2.6 + sin(uTime * 0.6) * 0.4));
-        float crust = smoothstep(0.32, 0.78, flow);
-        vec3 darkRock = vec3(0.16, 0.05, 0.02);
-        vec3 magma = vec3(1.0, 0.36, 0.03);
-        vec3 goldHot = vec3(1.0, 0.88, 0.42);
-        vec3 col = mix(darkRock, magma, crust);
-        col = mix(col, goldHot, smoothstep(0.66, 0.94, flow));
-        gl_FragColor = vec4(col * 1.45, 1.0);
+        float wallCool = smoothstep(2.48, 2.75, r) * smoothstep(4.02, 3.74, r);
+        col = mix(basaltCrust * 1.2, col, mix(0.35, 1.0, wallCool));
+
+        gl_FragColor = vec4(col * 1.38, 1.0);
       }
     `,
   });
@@ -732,149 +1608,606 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
   lavaRing.position.y = 0.58;
   forgeGroup.add(lavaRing);
 
-  // Sculpted Adamantine Anvil (ExtrudeGeometry silhouette with crisp bevels)
+  // Iron-Banded Heavy Oak Anvil Block Stump resting solidly on the inner stone plinth (y = 1.40 -> 1.94)
+  const stumpGeo = new THREE.CylinderGeometry(1.18, 1.28, 0.56, 20);
+  const stumpHoopGeo = new THREE.TorusGeometry(1.22, 0.04, 8, 24);
+  stumpHoopGeo.rotateX(Math.PI / 2);
+  const stump = new THREE.Mesh(stumpGeo, barkMat);
+  stump.position.y = 1.67;
+  stump.castShadow = true;
+  stump.receiveShadow = true;
+  const hoop1 = new THREE.Mesh(stumpHoopGeo, forgedIronMat);
+  hoop1.position.y = 1.54;
+  const hoop2 = new THREE.Mesh(stumpHoopGeo, forgedIronMat);
+  hoop2.position.y = 1.82;
+  forgeGroup.add(stump, hoop1, hoop2);
+
+  // Sculpted Adamantine Anvil with clean world-scale metal UVs (flat working table at exact y = 3.20m)
+  const anvilBaseY = 1.94;
   const anvilShape = new THREE.Shape();
-  anvilShape.moveTo(-1.15, 0);
-  anvilShape.lineTo(1.15, 0);
-  anvilShape.lineTo(0.82, 0.42);
-  anvilShape.lineTo(0.55, 0.92);
-  anvilShape.lineTo(1.75, 1.32); // Tapered horn
-  anvilShape.lineTo(1.75, 1.46);
-  anvilShape.lineTo(0.75, 1.56);
-  anvilShape.lineTo(-1.35, 1.56); // Heel
-  anvilShape.lineTo(-1.22, 1.15);
-  anvilShape.lineTo(-0.58, 0.92);
-  anvilShape.lineTo(-0.85, 0.42);
+  anvilShape.moveTo(-1.05, 0);
+  anvilShape.lineTo(1.05, 0);
+  anvilShape.lineTo(0.76, 0.34);
+  anvilShape.lineTo(0.48, 0.74);
+  anvilShape.lineTo(1.62, 1.04); // Tapered bick/horn
+  anvilShape.lineTo(1.62, 1.14);
+  anvilShape.lineTo(0.74, 1.20);
+  anvilShape.lineTo(-1.24, 1.20); // Flat working face & heel
+  anvilShape.lineTo(-1.12, 0.88);
+  anvilShape.lineTo(-0.50, 0.74);
+  anvilShape.lineTo(-0.76, 0.34);
   anvilShape.closePath();
 
   const anvilGeo = new THREE.ExtrudeGeometry(anvilShape, {
-    depth: 0.92,
+    depth: 0.82,
     bevelEnabled: true,
-    bevelThickness: 0.09,
-    bevelSize: 0.08,
-    bevelSegments: 4,
+    bevelThickness: 0.06,
+    bevelSize: 0.06,
+    bevelSegments: 3,
   });
-  anvilGeo.translate(0, 1.38, -0.46);
-  const anvilMesh = new THREE.Mesh(anvilGeo, forgedIronMat);
+  anvilGeo.translate(0, anvilBaseY, -0.41);
+  applyWorldBoxUVs(anvilGeo, 3.2);
+  const anvilMesh = new THREE.Mesh(anvilGeo, adamantineSteelMat);
   anvilMesh.castShadow = true;
   anvilMesh.receiveShadow = true;
   forgeGroup.add(anvilMesh);
 
-  // Forged War Hammer resting diagonally atop the anvil
+  // Top flat working face is at exact y = anvilBaseY (1.94) + 1.20 + bevel (0.06) = 3.20m!
+  const anvilTopY = 3.20;
+
+  // Sculpted Blacksmith's Forging Hammer resting CLEANLY FLAT atop the anvil face (ZERO clipping!)
   const hammerGroup = new THREE.Group();
-  const handleGeo = new THREE.CylinderGeometry(0.055, 0.068, 1.65, 12);
+  hammerGroup.position.set(-0.34, anvilTopY, 0.04);
+  hammerGroup.rotation.y = 0.42;
+
+  // Chamfered forged steel hammer head resting on its side (height = 0.22m -> center y = 0.11m, bottom y = 0.00m)
+  const headBodyGeo = new THREE.CylinderGeometry(0.118, 0.118, 0.36, 8);
+  headBodyGeo.rotateZ(Math.PI / 2);
+  applyWorldBoxUVs(headBodyGeo, 2.0);
+  const headBody = new THREE.Mesh(headBodyGeo, adamantineSteelMat);
+  headBody.position.set(0, 0.11, 0);
+  headBody.castShadow = true;
+
+  // Polished striking face & tapered cross-peen + brushed brass center collar
+  const headFaceGeo = new THREE.CylinderGeometry(0.112, 0.118, 0.07, 8);
+  headFaceGeo.rotateZ(Math.PI / 2);
+  const headFace = new THREE.Mesh(headFaceGeo, forgedIronMat);
+  headFace.position.set(0.21, 0.11, 0);
+
+  const headPeenGeo = new THREE.BoxGeometry(0.10, 0.20, 0.09);
+  const headPeen = new THREE.Mesh(headPeenGeo, forgedIronMat);
+  headPeen.position.set(-0.22, 0.11, 0);
+
+  const headCollarGeo = new THREE.BoxGeometry(0.12, 0.23, 0.24);
+  const headCollar = new THREE.Mesh(headCollarGeo, brushedGoldMat);
+  headCollar.position.set(0, 0.112, 0);
+
+  // Turned dark oak handle extending horizontally out of the eye & gently kissing the anvil surface
+  const handlePivot = new THREE.Group();
+  handlePivot.position.set(0, 0.11, 0);
+  handlePivot.rotation.x = 0.068; // Gentle natural downward rest slope so pommel sits right at y = 0.005m
+
+  const handleGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.86, 12);
+  handleGeo.rotateX(Math.PI / 2);
   const handleMesh = new THREE.Mesh(handleGeo, barkMat);
-  const headGeo = new THREE.BoxGeometry(0.56, 0.34, 0.34);
-  const headMesh = new THREE.Mesh(headGeo, brushedGoldMat);
-  headMesh.position.y = 0.65;
-  hammerGroup.add(handleMesh, headMesh);
-  hammerGroup.position.set(-0.25, 3.12, 0.15);
-  hammerGroup.rotation.set(0.32, 0.4, Math.PI / 2 - 0.18);
+  handleMesh.position.set(0, 0, 0.43);
+  handleMesh.castShadow = true;
+
+  const gripWrapGeo = new THREE.CylinderGeometry(0.044, 0.046, 0.28, 12);
+  gripWrapGeo.rotateX(Math.PI / 2);
+  const gripWrap = new THREE.Mesh(gripWrapGeo, leatherMat);
+  gripWrap.position.set(0, 0, 0.70);
+
+  const pommelCapGeo = new THREE.SphereGeometry(0.046, 10, 8);
+  const pommelCap = new THREE.Mesh(pommelCapGeo, brushedGoldMat);
+  pommelCap.position.set(0, 0, 0.86);
+
+  handlePivot.add(handleMesh, gripWrap, pommelCap);
+  hammerGroup.add(headBody, headFace, headPeen, headCollar, handlePivot);
   forgeGroup.add(hammerGroup);
 
-  // Twin roaring iron braziers framing the forge
+  // Glowing Red-Hot Forged Adamantine Ingot cooling cleanly on the anvil table beside the hammer
+  const ingotGeo = new THREE.BoxGeometry(0.46, 0.09, 0.16);
+  const ingotMat = new THREE.MeshStandardMaterial({
+    color: 0x3e1508,
+    emissive: 0xff5a12,
+    emissiveIntensity: 2.8,
+    roughness: 0.45,
+    metalness: 0.65,
+  });
+  const hotIngot = new THREE.Mesh(ingotGeo, ingotMat);
+  hotIngot.position.set(0.42, anvilTopY + 0.045, -0.12);
+  hotIngot.rotation.y = -0.28;
+  forgeGroup.add(hotIngot);
+
+  // Iron-Banded Wooden Quenching Barrel beside the anvil on the stone plinth
+  const barrelGeo = new THREE.CylinderGeometry(0.44, 0.40, 0.92, 16);
+  const barrelHoopGeo = new THREE.TorusGeometry(0.43, 0.022, 8, 20);
+  barrelHoopGeo.rotateX(Math.PI / 2);
+  const quenchWaterGeo = new THREE.CircleGeometry(0.39, 16);
+  quenchWaterGeo.rotateX(-Math.PI / 2);
+  const quenchWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x173848,
+    roughness: 0.12,
+    metalness: 0.25,
+  });
+  const barrel = new THREE.Mesh(barrelGeo, barkMat);
+  barrel.position.set(-1.72, 1.82, 0.72);
+  barrel.castShadow = true;
+  const bHoop1 = new THREE.Mesh(barrelHoopGeo, forgedIronMat);
+  bHoop1.position.set(-1.72, 1.56, 0.72);
+  const bHoop2 = new THREE.Mesh(barrelHoopGeo, forgedIronMat);
+  bHoop2.position.set(-1.72, 2.08, 0.72);
+  const qWater = new THREE.Mesh(quenchWaterGeo, quenchWaterMat);
+  qWater.position.set(-1.72, 2.24, 0.72);
+  forgeGroup.add(barrel, bHoop1, bHoop2, qWater);
+
+  // Twin roaring iron braziers framing the forge entrance bridge
   const braz1 = createIronBrazier(forgedIronMat, 1.15, 3.4, fireMaterials, smokeMaterials, disposables);
-  braz1.group.position.set(-3.3, 0.52, 2.2);
+  braz1.group.position.set(-3.3, 0.56, 2.55);
   const braz2 = createIronBrazier(forgedIronMat, 1.15, 6.8, fireMaterials, smokeMaterials, disposables);
-  braz2.group.position.set(3.3, 0.52, 2.2);
+  braz2.group.position.set(3.3, 0.56, 2.55);
   forgeGroup.add(braz1.group, braz2.group);
 
-  const forgeLight = new THREE.PointLight(0xff6b1c, 8.5, 28, 1.5);
-  forgeLight.position.set(0, 3.2, 0.5);
+  const forgeLight = new THREE.PointLight(0xff6b1c, 8.8, 28, 1.5);
+  forgeLight.position.set(0, 3.6, 0.6);
   forgeGroup.add(forgeLight);
 
-  disposables.push(fBaseGeo, fInnerGeo, lavaGeo, lavaMat, anvilGeo, handleGeo, headGeo);
-  registerLandmark('skills', forgeGroup, forgePos, 5.2, 5.0, 5.0, 0xff7b24, forgeLight, 8.5);
+  disposables.push(
+    adamantineSteelMat,
+    fBaseGeo,
+    fInnerGeo,
+    fCurbGeo,
+    fBridgeGeo,
+    lavaGeo,
+    lavaMat,
+    stumpGeo,
+    stumpHoopGeo,
+    anvilGeo,
+    headBodyGeo,
+    headFaceGeo,
+    headPeenGeo,
+    headCollarGeo,
+    handleGeo,
+    gripWrapGeo,
+    pommelCapGeo,
+    ingotGeo,
+    ingotMat,
+    barrelGeo,
+    barrelHoopGeo,
+    quenchWaterGeo,
+    quenchWaterMat
+  );
+  registerLandmark('skills', forgeGroup, forgePos, 5.4, 5.0, 5.2, 0xff7b24, forgeLight, 8.8);
 
   // =========================================================================
   // 04. LE BOSQUET D'ÉMÉRAUDE ('education' / Formation)
-  //     Monumental Sculpted Ancient Sacred Oak (TubeGeometry Roots & Branches) +
-  //     Golden-Emerald Canopy + Circle of Glowing Druidic Standing Stones
+  //     Mythic Yggdrasil World Tree: Helically Braided Ancient Trunk, Sprawling
+  //     Sinuous Roots over the Sacred Well of Urd, Sweeping Multi-Tiered Boughs,
+  //     Billowing Canopy Clouds, Swaying Bioluminescent Willow Tendrils,
+  //     Sculpted Mossy Standing Menhirs & Drifting Golden-Emerald Wisps
   // =========================================================================
   const grovePos = new THREE.Vector3(12.2, groundHeightAt(12.2, -76), -76);
   const groveGroup = new THREE.Group();
 
-  // Monumental SpeedTree-grade Ancient Sacred Oak (sprawling gnarled roots + multi-level
-  // branching limbs + airy sunlit golden-emerald botanical oak branch sprigs, ZERO spheres!)
-  const sacredOakArch = buildBroadleafTreeArchetype(61709, {
-    trunkHeight: 4.9,
-    trunkRadius: 0.72,
-    crownSpread: 5.4,
-    primaryLimbs: 7,
-    sprigScale: 1.32,
-    sprawlRoots: 6,
+  // Build bespoke sculptural Yggdrasil World Tree geometry
+  const yggdrasil = buildYggdrasilWorldTreeGeometry(61709);
+
+  // Ancient silvered-bronze mythic World Tree bark with rich normal relief
+  const yggBarkMat = new THREE.MeshStandardMaterial({
+    map: pbr.bark.albedo,
+    normalMap: pbr.bark.normal,
+    normalScale: new THREE.Vector2(1.85, 1.85),
+    roughnessMap: pbr.bark.roughness,
+    color: 0xc8bca8,
+    roughness: 0.88,
+    metalness: 0.04,
   });
 
-  const sacredWoodMesh = new THREE.Mesh(sacredOakArch.woodGeo, barkMat);
+  const sacredWoodMesh = new THREE.Mesh(yggdrasil.woodGeo, yggBarkMat);
   sacredWoodMesh.castShadow = true;
   sacredWoodMesh.receiveShadow = true;
 
+  // Billowing sunlit botanical canopy (adapts gracefully to active season!)
   const sacredCanopyMat = new THREE.MeshStandardMaterial({
     map: pbr.oakSprig.albedo,
     normalMap: pbr.oakSprig.normal,
-    normalScale: new THREE.Vector2(1.3, 1.3),
-    alphaTest: 0.4,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    alphaTest: 0.26,
     side: THREE.DoubleSide,
-    roughness: 0.65,
+    roughness: 0.62,
     metalness: 0.02,
     vertexColors: true,
-    color: 0xffe49c,
+    color: initialFinish.sacredOakTintHex,
   });
-  const sacredLeafMesh = new THREE.Mesh(sacredOakArch.foliageGeo, sacredCanopyMat);
+  const targetSacredOakColor = new THREE.Color(initialFinish.sacredOakTintHex);
+  const sacredLeafMesh = new THREE.Mesh(yggdrasil.foliageGeo, sacredCanopyMat);
   sacredLeafMesh.castShadow = true;
   sacredLeafMesh.receiveShadow = true;
 
-  groveGroup.add(sacredWoodMesh, sacredLeafMesh);
-  disposables.push(sacredOakArch.woodGeo, sacredOakArch.foliageGeo, sacredCanopyMat);
-
-  // Circle of 5 weathered Druidic standing monoliths with glowing emerald glyphs
-  const monolithGeo = new THREE.CylinderGeometry(0.36, 0.58, 2.9, 8);
-  const glyphGeo = new THREE.PlaneGeometry(0.55, 1.45);
-  const glyphMat = new THREE.MeshBasicMaterial({
-    map: pbr.runeCircle,
-    color: 0x5ce8a2,
+  // Luminous spiraling arcane heartwood sap veins woven inside the braided trunk
+  const yggVeinsUniforms = {
+    uTime: { value: 0 },
+    uTint: { value: new THREE.Color(initialFinish.sacredOakTintHex) },
+  };
+  const yggVeinsMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.75,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: yggVeinsUniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying float vY;
+      void main() {
+        vUv = uv;
+        vY = position.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uTint;
+      varying vec2 vUv;
+      varying float vY;
+      void main() {
+        float flow = 0.55 + 0.45 * sin(vY * 2.1 - uTime * 2.2);
+        float shimmer = 0.72 + 0.28 * sin(vY * 5.8 - uTime * 3.8 + vUv.x * 6.28);
+        vec3 emeraldGold = mix(vec3(0.28, 0.94, 0.66), vec3(1.0, 0.88, 0.48), flow);
+        vec3 col = mix(emeraldGold, uTint * 1.45, 0.22) * (0.85 + 0.55 * flow * shimmer);
+        float endFade = smoothstep(0.0, 0.14, vUv.y / 3.0) * (1.0 - smoothstep(0.84, 1.0, vUv.y / 3.0));
+        gl_FragColor = vec4(col, 0.62 * endFade * (0.65 + 0.35 * flow));
+      }
+    `,
   });
-  for (let s = 0; s < 5; s++) {
-    const a = (s / 5) * Math.PI * 2 + 0.5;
-    const st = new THREE.Mesh(monolithGeo, stoneMat);
-    const hScale = 0.78 + (s % 3) * 0.22;
-    st.position.set(Math.cos(a) * 4.5, 1.3 * hScale, Math.sin(a) * 4.5);
-    st.scale.set(1, hScale, 0.72);
-    st.lookAt(0, 1.3 * hScale, 0);
-    st.castShadow = true;
-    st.receiveShadow = true;
-    groveGroup.add(st);
+  const yggVeinsMesh = new THREE.Mesh(yggdrasil.veinsGeo, yggVeinsMat);
 
-    const gl = new THREE.Mesh(glyphGeo, glyphMat);
-    gl.position.set(0, 0.2, 0.44);
-    st.add(gl);
+  // Cascading wind-swaying bioluminescent willow/moss tendrils draping beneath the sweeping boughs
+  const yggTendrilUniforms = {
+    uTime: { value: 0 },
+    uTint: { value: new THREE.Color(initialFinish.sacredOakTintHex) },
+  };
+  const yggTendrilMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: yggTendrilUniforms,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      attribute vec3 color;
+      varying vec2 vUv;
+      varying vec3 vMeta;
+      void main() {
+        vUv = uv;
+        vMeta = color;
+        vec3 p = position;
+        // Anchor cleanly at uv.y == 0 (branch), sway gracefully toward hanging tip (uv.y == 1)
+        float phase = color.r * 6.28318;
+        float amp = color.g * 0.24;
+        float bend = uv.y * uv.y;
+        p.x += sin(uTime * 1.35 + phase + position.z * 0.35) * amp * bend;
+        p.z += cos(uTime * 1.12 + phase * 1.3 + position.x * 0.35) * amp * 0.85 * bend;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uTint;
+      varying vec2 vUv;
+      varying vec3 vMeta;
+      void main() {
+        // Soft tapered filament mask across ribbon width & length
+        float edgeMask = 1.0 - smoothstep(0.18, 0.5, abs(vUv.x - 0.5));
+        float topFade = smoothstep(0.0, 0.12, vUv.y);
+        float tipFade = 1.0 - smoothstep(0.86, 1.0, vUv.y);
+        // Subtle luminous dewdrop beads shimmering down the willow vine
+        float bead = 0.65 + 0.35 * sin(vUv.y * 22.0 - uTime * 2.4 + vMeta.r * 12.56);
+        vec3 rootMoss = mix(vec3(0.24, 0.56, 0.34), uTint * 0.85, 0.45);
+        vec3 tipGlow = mix(vec3(0.68, 1.0, 0.78), vec3(1.0, 0.92, 0.56), smoothstep(0.45, 1.0, vUv.y));
+        vec3 col = mix(rootMoss, tipGlow * 1.25, smoothstep(0.12, 0.92, vUv.y)) * (0.78 + 0.32 * bead) * vMeta.b;
+        float alpha = edgeMask * topFade * tipFade * mix(0.68, 0.92, vUv.y);
+        if (alpha < 0.03) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  const yggTendrilsMesh = new THREE.Mesh(yggdrasil.tendrilsGeo, yggTendrilMat);
+
+  groveGroup.add(sacredWoodMesh, sacredLeafMesh, yggVeinsMesh, yggTendrilsMesh);
+  disposables.push(
+    yggdrasil.woodGeo,
+    yggdrasil.foliageGeo,
+    yggdrasil.veinsGeo,
+    yggdrasil.tendrilsGeo,
+    yggBarkMat,
+    sacredCanopyMat,
+    yggVeinsMat,
+    yggTendrilMat
+  );
+
+  // Sacred Well of Urd (Urðarbrunnr) — serene luminous emerald mirror spring nestled under the roots
+  const springGeo = new THREE.CircleGeometry(4.45, 56);
+  springGeo.rotateX(-Math.PI / 2);
+  const yggSpringUniforms = {
+    uTime: { value: 0 },
+  };
+  const yggSpringMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: yggSpringUniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vPos;
+      void main() {
+        vPos = position.xz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vPos;
+
+      float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise2(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+          mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        float r = length(vPos);
+        // Seamless organic shoreline wobble (pure Cartesian noise, zero polar seam!)
+        float edgeWobble = (noise2(vPos * 0.75) - 0.5) * 0.65;
+        float distNorm = (r + edgeWobble) / 4.25;
+        float shoreAlpha = 1.0 - smoothstep(0.68, 1.0, distNorm);
+        if (shoreAlpha < 0.01) discard;
+
+        // Subtle rippling emerald-aqua caustics radiating gently from the roots
+        vec2 q = vPos * 1.15 + vec2(sin(uTime * 0.35), cos(uTime * 0.28)) * 0.4;
+        float c1 = noise2(q + vec2(uTime * 0.18, -uTime * 0.14));
+        float c2 = noise2(q * 1.85 - vec2(uTime * 0.15, uTime * 0.21));
+        float caustic = smoothstep(0.42, 0.85, (c1 + c2) * 0.5);
+        float ripple = 0.5 + 0.5 * sin(r * 5.2 - uTime * 1.65);
+
+        vec3 deepWater = vec3(0.04, 0.20, 0.22);
+        vec3 shallowEmerald = vec3(0.16, 0.58, 0.48);
+        vec3 goldShimmer = vec3(0.75, 0.98, 0.78);
+        vec3 col = mix(deepWater, shallowEmerald, smoothstep(0.18, 0.92, distNorm));
+        col += goldShimmer * caustic * 0.34;
+        col += vec3(0.32, 0.88, 0.68) * ripple * 0.14 * (1.0 - distNorm);
+
+        gl_FragColor = vec4(col, shoreAlpha * 0.78);
+      }
+    `,
+  });
+  const springMesh = new THREE.Mesh(springGeo, yggSpringMat);
+  springMesh.position.y = 0.055;
+  groveGroup.add(springMesh);
+  disposables.push(springGeo, yggSpringMat);
+
+  // Mossy weathered stone material for organic sanctuary boulders & ancient standing menhirs
+  const mossyStoneMat = new THREE.MeshStandardMaterial({
+    map: pbr.stone.albedo,
+    normalMap: pbr.stone.normal,
+    normalScale: new THREE.Vector2(1.55, 1.55),
+    roughnessMap: pbr.stone.roughness,
+    color: 0x9aa996,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+  disposables.push(mossyStoneMat);
+
+  // Helper to sculpt organic smooth river boulders & tapered ancient weathered menhirs (ZERO boxy cylinders!)
+  const createOrganicRockGeo = (
+    radiusX: number,
+    radiusY: number,
+    radiusZ: number,
+    seed: number,
+    detail = 2,
+    taperTop = false
+  ): THREE.BufferGeometry => {
+    const g = new THREE.IcosahedronGeometry(1.0, detail);
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+
+      // Multi-frequency smooth organic displacement
+      const n1 = Math.sin(x * 2.4 + seed) * Math.cos(y * 2.1 - seed * 0.7) * Math.sin(z * 2.3 + seed * 1.3);
+      const n2 = Math.cos(x * 4.7 - z * 3.9 + seed * 1.7) * 0.45;
+      const disp = 1.0 + n1 * 0.18 + n2 * 0.09;
+
+      if (taperTop) {
+        // Organic tapered standing menhir contour: grounded wide base -> slender sculpted crest
+        const y01 = (y + 1.0) * 0.5;
+        const taper = THREE.MathUtils.lerp(1.18, 0.34, Math.pow(y01, 1.35));
+        const gentleBendX = Math.sin(y01 * Math.PI * 0.85) * 0.14 * Math.cos(seed);
+        const gentleBendZ = Math.sin(y01 * Math.PI * 0.75) * 0.10 * Math.sin(seed);
+        x = x * radiusX * taper * disp + gentleBendX;
+        z = z * radiusZ * taper * disp + gentleBendZ;
+        y = y01 * radiusY * (0.94 + n1 * 0.06);
+      } else {
+        // Low pillowy mossy river boulder flattened softly on bottom
+        const flatBot = y < 0 ? 0.55 : 1.0;
+        x = x * radiusX * disp;
+        y = y * radiusY * disp * flatBot;
+        z = z * radiusZ * disp;
+      }
+      pos.setXYZ(i, x, y, z);
+    }
+    applyWorldBoxUVs(g, 5.2);
+    return g;
+  };
+
+  // 18 smooth mossy river stones ringing the Well of Urd and clasped organically by Yggdrasil's roots
+  const boulderGeos: THREE.BufferGeometry[] = [
+    createOrganicRockGeo(0.72, 0.36, 0.54, 1.4, 2, false),
+    createOrganicRockGeo(0.55, 0.30, 0.46, 3.8, 2, false),
+    createOrganicRockGeo(0.88, 0.42, 0.64, 6.2, 2, false),
+  ];
+  disposables.push(...boulderGeos);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + (i % 3) * 0.14;
+    const rad = 3.55 + (i % 4) * 0.44 + Math.sin(i * 2.7) * 0.28;
+    const rock = new THREE.Mesh(boulderGeos[i % boulderGeos.length], mossyStoneMat);
+    const s = 0.68 + ((i * 37) % 10) * 0.075;
+    rock.position.set(Math.cos(a) * rad, 0.04, Math.sin(a) * rad);
+    rock.scale.set(s, s * (0.75 + (i % 3) * 0.18), s);
+    rock.rotation.y = a + i * 0.9;
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    groveGroup.add(rock);
   }
 
-  // Warm diagonal volumetric sunbeam cone piercing through the sacred oak canopy
-  const shaftGeo = new THREE.ConeGeometry(4.2, 11.5, 24, 1, true);
-  const shaftMat = new THREE.MeshBasicMaterial({
-    color: 0xffe08a,
+  // 5 organically sculpted ancient weathered standing menhirs with inlaid glowing emerald crystal cores
+  const crystalInlayMat = new THREE.MeshStandardMaterial({
+    color: 0x7effc8,
+    emissive: 0x3ef0a0,
+    emissiveIntensity: 2.1,
+    roughness: 0.18,
+    metalness: 0.15,
+  });
+  const crystalVeinGeo = new THREE.OctahedronGeometry(0.16, 1);
+  crystalVeinGeo.scale(0.65, 2.8, 0.45);
+  disposables.push(crystalInlayMat, crystalVeinGeo);
+
+  for (let s = 0; s < 5; s++) {
+    const a = (s / 5) * Math.PI * 2 + 0.55;
+    const dist = 6.25 + (s % 2) * 0.72;
+    const menhirH = 2.45 + (s % 3) * 0.55;
+    const menhirGeo = createOrganicRockGeo(0.56, menhirH, 0.42, 11.3 + s * 3.7, 3, true);
+    disposables.push(menhirGeo);
+
+    const menhir = new THREE.Mesh(menhirGeo, mossyStoneMat);
+    menhir.position.set(Math.cos(a) * dist, -0.14, Math.sin(a) * dist);
+    menhir.lookAt(0, menhirH * 0.45, 0);
+    // Subtle ancient organic lean so they feel grown over millennia, never rigid!
+    menhir.rotateX(-0.08 + (s % 2) * 0.05);
+    menhir.rotateZ((s % 2 === 0 ? 1 : -1) * 0.05);
+    menhir.castShadow = true;
+    menhir.receiveShadow = true;
+
+    // Embedded glowing emerald rune crystal nestled inside the inward face of the menhir
+    const crystal = new THREE.Mesh(crystalVeinGeo, crystalInlayMat);
+    crystal.position.set(0, menhirH * 0.48, 0.24);
+    menhir.add(crystal);
+
+    groveGroup.add(menhir);
+  }
+
+  // Ethereal feathered canopy light veil (custom Fresnel & vertical falloff shader — ZERO sharp cone edges!)
+  const sunVeilGeo = new THREE.CylinderGeometry(2.6, 5.4, 13.0, 32, 1, true);
+  const yggVeilUniforms = {
+    uTime: { value: 0 },
+  };
+  const yggVeilMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.085,
+    depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    depthWrite: false,
+    uniforms: yggVeilUniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        // Soft edge fade using view alignment so cylinder silhouette completely disappears
+        float viewSoft = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.75);
+        float vertFade = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
+        float rays = 0.65 + 0.35 * sin(vUv.x * 37.699 + uTime * 0.35) * cos(vUv.x * 18.849 - uTime * 0.22);
+        vec3 col = mix(vec3(0.55, 1.0, 0.78), vec3(1.0, 0.90, 0.56), vUv.y);
+        gl_FragColor = vec4(col, viewSoft * vertFade * rays * 0.095);
+      }
+    `,
   });
-  const sunShaft = new THREE.Mesh(shaftGeo, shaftMat);
-  sunShaft.position.set(-1.2, 5.4, -0.8);
-  sunShaft.rotation.z = -0.32;
+  const sunShaft = new THREE.Mesh(sunVeilGeo, yggVeilMat);
+  sunShaft.position.set(-0.6, 6.4, -0.4);
+  sunShaft.rotation.z = -0.18;
   groveGroup.add(sunShaft);
 
-  const groveLight = new THREE.PointLight(0xffd274, 6.8, 26, 1.5);
-  groveLight.position.set(0, 5.2, 0);
-  groveGroup.add(groveLight);
+  // 110 drifting golden-emerald luminous forest wisps spiraling gracefully around Yggdrasil
+  const wispCount = 110;
+  const wispPos = new Float32Array(wispCount * 3);
+  const wispPhase = new Float32Array(wispCount * 3); // (angle0, radius, heightOffset)
+  for (let i = 0; i < wispCount; i++) {
+    const ang = (i / wispCount) * Math.PI * 2 * 5.0 + (i % 7) * 0.45;
+    const rad = 1.45 + ((i * 53) % 100) * 0.056; // 1.45m .. 7.05m
+    const h = 0.6 + ((i * 29) % 100) * 0.112; // 0.6m .. 11.8m
+    wispPos[i * 3] = Math.cos(ang) * rad;
+    wispPos[i * 3 + 1] = h;
+    wispPos[i * 3 + 2] = Math.sin(ang) * rad;
+    wispPhase[i * 3] = ang;
+    wispPhase[i * 3 + 1] = rad;
+    wispPhase[i * 3 + 2] = (i % 19) / 19;
+  }
+  const wispGeo = new THREE.BufferGeometry();
+  wispGeo.setAttribute('position', new THREE.BufferAttribute(wispPos, 3));
+  wispGeo.setAttribute('aPhase', new THREE.BufferAttribute(wispPhase, 3));
+  const yggWispUniforms = {
+    uTime: { value: 0 },
+  };
+  const yggWispMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: yggWispUniforms,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      attribute vec3 aPhase;
+      varying float vBlink;
+      varying float vHue;
+      void main() {
+        float ang = aPhase.x + uTime * (0.14 + aPhase.z * 0.10);
+        float rad = aPhase.y + sin(uTime * 0.65 + aPhase.x) * 0.38;
+        float y = mod(position.y + uTime * (0.28 + aPhase.z * 0.22), 11.6) + 0.45;
+        vec3 p = vec3(cos(ang) * rad, y, sin(ang) * rad);
+        vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+        vBlink = 0.45 + 0.55 * sin(uTime * 2.4 + aPhase.x * 3.1);
+        vHue = aPhase.z;
+        gl_PointSize = clamp((38.0 + aPhase.z * 26.0) / max(1.0, -mvPos.z), 3.0, 14.0);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vBlink;
+      varying float vHue;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        float glow = smoothstep(0.5, 0.04, d);
+        glow *= glow;
+        vec3 col = mix(vec3(0.45, 1.0, 0.72), vec3(1.0, 0.90, 0.48), vHue);
+        gl_FragColor = vec4(col * 1.35, glow * vBlink * 0.85);
+      }
+    `,
+  });
+  const yggWisps = new THREE.Points(wispGeo, yggWispMat);
+  groveGroup.add(yggWisps);
 
-  disposables.push(monolithGeo, glyphGeo, glyphMat, shaftGeo, shaftMat);
-  registerLandmark('education', groveGroup, grovePos, 9.2, 5.2, 8.6, 0x70e8a6, groveLight, 6.8);
+  // Warm golden heartwood sanctuary light + cool emerald spring bounce light
+  const groveLight = new THREE.PointLight(0xffd882, 8.2, 32, 1.4);
+  groveLight.position.set(0, 6.2, 0);
+  const springLight = new THREE.PointLight(0x4ef0a8, 4.4, 18, 1.6);
+  springLight.position.set(0, 1.4, 0);
+  groveGroup.add(groveLight, springLight);
+
+  disposables.push(sunVeilGeo, yggVeilMat, wispGeo, yggWispMat);
+  registerLandmark('education', groveGroup, grovePos, 11.4, 7.6, 11.2, 0x70e8a6, groveLight, 8.2);
 
   // =========================================================================
   // 05. SANCTUAIRE DU PRISME ASTRAL ('certifications' / Certifications)
@@ -909,24 +2242,113 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
   pedGold.position.y = 1.94;
   prismGroup.add(pedGold);
 
-  // Hovering Runic Astral Prism (Icosahedron / D20) + glowing wireframe runes
+  // Hovering Runic Astral Prism (Authentic D&D 20-Sided Die with Engraved 1–20 Numerals)
   const relicGroup = new THREE.Group();
   relicGroup.position.y = 4.65;
 
-  const d20Geo = new THREE.IcosahedronGeometry(1.18, 0);
+  const d20Rig = new THREE.Group();
+  const rawD20Geo = new THREE.IcosahedronGeometry(1.26, 0);
+  const d20Geo = rawD20Geo.index ? rawD20Geo.toNonIndexed() : rawD20Geo;
+  if (rawD20Geo.index) rawD20Geo.dispose();
+
+  // Compute outward face normals & pair opposite faces so opposite D20 sides sum to 21
+  const d20Pos = d20Geo.attributes.position as THREE.BufferAttribute;
+  const faceCount = Math.floor(d20Pos.count / 3); // 20 equilateral faces
+  const faceNormals: THREE.Vector3[] = [];
+  const faceCentroids: THREE.Vector3[] = [];
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+  const vC = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+
+  for (let f = 0; f < faceCount; f++) {
+    vA.fromBufferAttribute(d20Pos, f * 3);
+    vB.fromBufferAttribute(d20Pos, f * 3 + 1);
+    vC.fromBufferAttribute(d20Pos, f * 3 + 2);
+    const centroid = new THREE.Vector3().add(vA).add(vB).add(vC).multiplyScalar(1 / 3);
+    e1.subVectors(vB, vA);
+    e2.subVectors(vC, vA);
+    const normal = new THREE.Vector3().crossVectors(e1, e2).normalize();
+    faceNormals.push(normal);
+    faceCentroids.push(centroid);
+  }
+
+  // Assign authentic D&D opposite pairs (20<->1, 19<->2, ..., 11<->10)
+  const faceNumbers = new Array<number>(faceCount).fill(0);
+  let nextHigh = 20;
+  for (let f = 0; f < faceCount; f++) {
+    if (faceNumbers[f] !== 0) continue;
+    faceNumbers[f] = nextHigh;
+    let opp = -1;
+    let minDot = 1;
+    for (let g = f + 1; g < faceCount; g++) {
+      if (faceNumbers[g] !== 0) continue;
+      const d = faceNormals[f].dot(faceNormals[g]);
+      if (d < minDot) {
+        minDot = d;
+        opp = g;
+      }
+    }
+    if (opp !== -1) {
+      faceNumbers[opp] = 21 - nextHigh;
+    }
+    nextHigh--;
+  }
+
+  // Map each equilateral face cleanly into its exact 4x5 atlas cell (never mirrored!)
+  const d20Uvs = new Float32Array(d20Pos.count * 2);
+  const atlasCols = 4;
+  const atlasRows = 5;
+  for (let f = 0; f < faceCount; f++) {
+    const num = Math.max(1, Math.min(20, faceNumbers[f] || f + 1));
+    const cellIdx = num - 1;
+    const col = cellIdx % atlasCols;
+    const row = Math.floor(cellIdx / atlasCols);
+    const uBase = col / atlasCols;
+    const uSpan = 1 / atlasCols;
+    const vBase = (atlasRows - 1 - row) / atlasRows;
+    const vSpan = 1 / atlasRows;
+
+    const uTop = uBase + 0.5 * uSpan;
+    const vTop = vBase + 0.8821 * vSpan;
+    const uLeft = uBase + 0.06 * uSpan;
+    const uRight = uBase + 0.94 * uSpan;
+    const vBot = vBase + 0.12 * vSpan;
+
+    const isOutwardCcw = faceNormals[f].dot(faceCentroids[f]) >= 0;
+    const baseIdx = f * 6;
+    d20Uvs[baseIdx] = uTop;
+    d20Uvs[baseIdx + 1] = vTop;
+    if (isOutwardCcw) {
+      d20Uvs[baseIdx + 2] = uLeft;
+      d20Uvs[baseIdx + 3] = vBot;
+      d20Uvs[baseIdx + 4] = uRight;
+      d20Uvs[baseIdx + 5] = vBot;
+    } else {
+      d20Uvs[baseIdx + 2] = uRight;
+      d20Uvs[baseIdx + 3] = vBot;
+      d20Uvs[baseIdx + 4] = uLeft;
+      d20Uvs[baseIdx + 5] = vBot;
+    }
+  }
+  d20Geo.setAttribute('uv', new THREE.BufferAttribute(d20Uvs, 2));
+  d20Geo.computeVertexNormals();
+
   const d20Mat = new THREE.MeshPhysicalMaterial({
-    map: pbr.metal.albedo,
+    map: pbr.d20Albedo,
     normalMap: pbr.metal.normal,
-    color: 0x2a2420,
-    metalness: 0.94,
-    roughness: 0.24,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    metalness: 0.84,
+    roughness: 0.28,
     clearcoat: 0.65,
-    emissive: 0xffb83d,
-    emissiveIntensity: 0.32,
+    emissive: 0xffc65c,
+    emissiveMap: pbr.d20Emissive,
+    emissiveIntensity: 1.55,
   });
   const d20Mesh = new THREE.Mesh(d20Geo, d20Mat);
   d20Mesh.castShadow = true;
-  relicGroup.add(d20Mesh);
+  d20Rig.add(d20Mesh);
 
   const d20EdgesGeo = new THREE.EdgesGeometry(d20Geo);
   const d20EdgesMat = new THREE.LineBasicMaterial({
@@ -935,13 +2357,14 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
     opacity: 0.95,
   });
   const d20Edges = new THREE.LineSegments(d20EdgesGeo, d20EdgesMat);
-  d20Edges.scale.setScalar(1.015);
-  relicGroup.add(d20Edges);
+  d20Edges.scale.setScalar(1.008);
+  d20Rig.add(d20Edges);
+  relicGroup.add(d20Rig);
 
   // 3 counter-rotating gilded filigree Armillary Rings
-  const ring1Geo = new THREE.TorusGeometry(1.92, 0.065, 14, 56);
-  const ring2Geo = new THREE.TorusGeometry(2.38, 0.055, 14, 60);
-  const ring3Geo = new THREE.TorusGeometry(2.85, 0.048, 14, 64);
+  const ring1Geo = new THREE.TorusGeometry(1.98, 0.065, 14, 56);
+  const ring2Geo = new THREE.TorusGeometry(2.44, 0.055, 14, 60);
+  const ring3Geo = new THREE.TorusGeometry(2.90, 0.048, 14, 64);
   const armRing1 = new THREE.Mesh(ring1Geo, brushedGoldMat);
   const armRing2 = new THREE.Mesh(ring2Geo, brushedGoldMat);
   const armRing3 = new THREE.Mesh(ring3Geo, brushedGoldMat);
@@ -976,173 +2399,959 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
 
   // =========================================================================
   // 06. LE PONT AUX LANTERNES ('languages' / Langues)
-  //     Graceful 3-Arch Medieval Stone Bridge Spanning RIGHT ACROSS the 3D River!
+  //     Monumental 34m Humpback 3-Arch Medieval Cut-Stone Bridge Spanning
+  //     Bank-to-Bank Across the River with Cutwater Piers, Carved Arch Voussoirs,
+  //     Coped Stone Parapets & Ornate Wrought-Iron Hanging Lanterns!
   // =========================================================================
   const bridgeZ = -128;
   const bridgeX = riverCenterX(bridgeZ);
-  const bridgePos = new THREE.Vector3(bridgeX, -0.42, bridgeZ);
+  const bridgePos = new THREE.Vector3(bridgeX, 0.0, bridgeZ);
   const bridgeGroup = new THREE.Group();
 
-  // Extruded 3-Arch stone bridge deck & piers planted into the riverbed
-  const bridgeLen = 19.6;
-  const bridgeDeckY = 4.4;
-  const bShape = new THREE.Shape();
-  bShape.moveTo(-bridgeLen / 2, -2.2);
-  bShape.lineTo(-bridgeLen / 2, bridgeDeckY);
-  bShape.lineTo(bridgeLen / 2, bridgeDeckY);
-  bShape.lineTo(bridgeLen / 2, -2.2);
+  const bridgeHalfSpan = 17.5; // 35m total span — buries cleanly deep into BOTH mossy riverbanks!
+  const bridgeWidth = 4.6;
+  const deckYAt = (x: number): number => {
+    const nx = THREE.MathUtils.clamp(x / bridgeHalfSpan, -1, 1);
+    // Graceful classical European stone bridge humpback arch profile
+    return 1.38 + 2.52 * (1 - nx * nx * 0.92);
+  };
 
-  // Carve 3 graceful semicircular stone arches underneath (right to left)
-  const archCenters = [5.4, 0.0, -5.4];
-  const archRadius = 2.15;
-  for (const ac of archCenters) {
-    bShape.lineTo(ac + archRadius, -2.2);
-    bShape.lineTo(ac + archRadius, 1.25);
-    bShape.absarc(ac, 1.25, archRadius, 0, Math.PI, false);
-    bShape.lineTo(ac - archRadius, -2.2);
+  // 1. Main Arched Cut-Stone Bridge Masonry Body with 3 Graceful Semicircular Arches
+  const bShape = new THREE.Shape();
+  bShape.moveTo(-bridgeHalfSpan, -3.4);
+  bShape.lineTo(-bridgeHalfSpan, deckYAt(-bridgeHalfSpan));
+  const deckSteps = 32;
+  for (let i = 1; i <= deckSteps; i++) {
+    const x = THREE.MathUtils.lerp(-bridgeHalfSpan, bridgeHalfSpan, i / deckSteps);
+    bShape.lineTo(x, deckYAt(x));
+  }
+  bShape.lineTo(bridgeHalfSpan, -3.4);
+
+  // Carve 3 classic Romanesque-Gothic stone arches (right, wide central river span, left)
+  const bridgeArches = [
+    { cx: 7.4, springY: 0.12, r: 2.35 },
+    { cx: 0.0, springY: -0.05, r: 3.35 },
+    { cx: -7.4, springY: 0.12, r: 2.35 },
+  ];
+  for (const arch of bridgeArches) {
+    bShape.lineTo(arch.cx + arch.r, -3.4);
+    bShape.lineTo(arch.cx + arch.r, arch.springY);
+    bShape.absarc(arch.cx, arch.springY, arch.r, 0, Math.PI, false);
+    bShape.lineTo(arch.cx - arch.r, -3.4);
   }
   bShape.closePath();
 
   const bridgeBodyGeo = new THREE.ExtrudeGeometry(bShape, {
-    depth: 3.6,
+    depth: bridgeWidth,
     bevelEnabled: true,
-    bevelThickness: 0.12,
-    bevelSize: 0.1,
-    bevelSegments: 3,
-    curveSegments: 20,
+    bevelThickness: 0.08,
+    bevelSize: 0.06,
+    bevelSegments: 2,
+    curveSegments: 24,
   });
-  bridgeBodyGeo.translate(0, 0, -1.8);
+  bridgeBodyGeo.translate(0, 0, -bridgeWidth / 2);
+  applyWorldBoxUVs(bridgeBodyGeo, 7.6);
   const bridgeBody = new THREE.Mesh(bridgeBodyGeo, stoneMat);
   bridgeBody.castShadow = true;
   bridgeBody.receiveShadow = true;
   bridgeGroup.add(bridgeBody);
 
-  // Stone parapet walls along both edges of the bridge road
-  const paraGeo = new THREE.BoxGeometry(bridgeLen, 0.82, 0.34);
-  for (const side of [-1, 1]) {
-    const para = new THREE.Mesh(paraGeo, stoneMat);
-    para.position.set(0, bridgeDeckY + 0.42, side * 1.72);
-    para.castShadow = true;
-    para.receiveShadow = true;
-    bridgeGroup.add(para);
+  // 2. Carved Projecting Stone Arch Voussoir Rings & Sculpted Central Keystones (both sides)
+  const keystoneMat = darkStoneMat;
+  for (const arch of bridgeArches) {
+    const vShape = new THREE.Shape();
+    const outerR = arch.r + 0.42;
+    const innerR = arch.r - 0.03;
+    vShape.absarc(arch.cx, arch.springY, outerR, 0, Math.PI, false);
+    vShape.absarc(arch.cx, arch.springY, innerR, Math.PI, 0, true);
+    vShape.closePath();
+
+    const vGeo = new THREE.ExtrudeGeometry(vShape, {
+      depth: bridgeWidth + 0.34,
+      bevelEnabled: true,
+      bevelThickness: 0.05,
+      bevelSize: 0.04,
+      bevelSegments: 2,
+      curveSegments: 24,
+    });
+    vGeo.translate(0, 0, -(bridgeWidth + 0.34) / 2);
+    applyWorldBoxUVs(vGeo, 6.2);
+    const vMesh = new THREE.Mesh(vGeo, keystoneMat);
+    vMesh.castShadow = true;
+    vMesh.receiveShadow = true;
+    bridgeGroup.add(vMesh);
+
+    // Proud wedge-shaped stone keystone crowning each arch on both facades
+    const ksGeo = new THREE.BoxGeometry(0.46, 0.62, bridgeWidth + 0.48);
+    applyWorldBoxUVs(ksGeo, 5.2);
+    const ksMesh = new THREE.Mesh(ksGeo, keystoneMat);
+    ksMesh.position.set(arch.cx, arch.springY + arch.r + 0.24, 0);
+    ksMesh.castShadow = true;
+    bridgeGroup.add(ksMesh);
+    disposables.push(vGeo, ksGeo);
   }
 
-  // 6 Ornate wrought-iron bridge lamp posts with glowing golden lanterns
-  const lampPostGeo = new THREE.CylinderGeometry(0.055, 0.085, 2.3, 10);
-  const lampHeadGeo = new THREE.OctahedronGeometry(0.24, 1);
-  const lampGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4a0,
-    emissive: 0xff9a2e,
-    emissiveIntensity: 3.6,
-    roughness: 0.2,
+  // 3. Triangular Cutwater Stone Buttress Piers (Avant-becs) projecting into the river
+  const cutwaterXs = [-11.0, -4.15, 4.15, 11.0];
+  const cutShape = new THREE.Shape();
+  cutShape.moveTo(-0.78, 0);
+  cutShape.lineTo(0.78, 0);
+  cutShape.lineTo(0, 1.38);
+  cutShape.closePath();
+  const cutBaseGeo = new THREE.ExtrudeGeometry(cutShape, {
+    depth: 4.5,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 2,
+  });
+  cutBaseGeo.rotateX(-Math.PI / 2);
+  applyWorldBoxUVs(cutBaseGeo, 6.4);
+
+  const cutCapGeo = new THREE.ConeGeometry(1.06, 0.92, 3);
+  applyWorldBoxUVs(cutCapGeo, 5.2);
+
+  for (const cx of cutwaterXs) {
+    const topY = Math.min(deckYAt(cx) - 0.55, 2.55);
+    for (const side of [-1, 1]) {
+      const cw = new THREE.Mesh(cutBaseGeo, stoneMat);
+      cw.position.set(cx, topY - 4.45, side * (bridgeWidth / 2 - 0.08));
+      cw.rotation.y = side > 0 ? 0 : Math.PI;
+      cw.castShadow = true;
+      cw.receiveShadow = true;
+      bridgeGroup.add(cw);
+
+      const cap = new THREE.Mesh(cutCapGeo, keystoneMat);
+      cap.position.set(cx, topY + 0.46, side * (bridgeWidth / 2 + 0.44));
+      cap.rotation.y = side > 0 ? Math.PI : 0;
+      cap.castShadow = true;
+      bridgeGroup.add(cap);
+    }
+  }
+  disposables.push(cutBaseGeo, cutCapGeo);
+
+  // 4. Curved Cobblestone Roadway + Projecting Stone Stringcourse Cornice + Sloped Parapet Walls
+  const buildCurvedRibbon = (
+    yOffsetBottom: number,
+    yOffsetTop: number,
+    thicknessZ: number,
+    zCenter: number,
+    mat: THREE.Material
+  ) => {
+    const rShape = new THREE.Shape();
+    rShape.moveTo(-bridgeHalfSpan, deckYAt(-bridgeHalfSpan) + yOffsetBottom);
+    for (let i = 1; i <= deckSteps; i++) {
+      const x = THREE.MathUtils.lerp(-bridgeHalfSpan, bridgeHalfSpan, i / deckSteps);
+      rShape.lineTo(x, deckYAt(x) + yOffsetBottom);
+    }
+    for (let i = deckSteps; i >= 0; i--) {
+      const x = THREE.MathUtils.lerp(-bridgeHalfSpan, bridgeHalfSpan, i / deckSteps);
+      rShape.lineTo(x, deckYAt(x) + yOffsetTop);
+    }
+    rShape.closePath();
+
+    const rGeo = new THREE.ExtrudeGeometry(rShape, {
+      depth: thicknessZ,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.03,
+      bevelSegments: 2,
+    });
+    rGeo.translate(0, 0, zCenter - thicknessZ / 2);
+    applyWorldBoxUVs(rGeo, 6.8);
+    const mesh = new THREE.Mesh(rGeo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    bridgeGroup.add(mesh);
+    disposables.push(rGeo);
+  };
+
+  // Recessed darker cobblestone road surface following the humpback curve
+  buildCurvedRibbon(-0.08, 0.08, bridgeWidth - 0.72, 0, darkStoneMat);
+  // Projecting horizontal cornice molding band below both parapets
+  buildCurvedRibbon(-0.22, 0.04, bridgeWidth + 0.36, 0, keystoneMat);
+
+  // Left & Right Stone Parapet Walls + Overhanging Coping Capstones
+  for (const side of [-1, 1]) {
+    const pz = side * (bridgeWidth / 2 - 0.18);
+    buildCurvedRibbon(0.0, 0.92, 0.40, pz, stoneMat);
+    buildCurvedRibbon(0.90, 1.06, 0.54, pz, keystoneMat);
+  }
+
+  // 5. Sturdy Square Stone Balustrade Piers + 8 Ornate Wrought-Iron Gothic Hanging Lanterns!
+  const pierColGeo = new THREE.BoxGeometry(0.76, 1.24, 0.72);
+  applyWorldBoxUVs(pierColGeo, 5.4);
+  const pierCapGeo = new THREE.BoxGeometry(0.92, 0.16, 0.88);
+  applyWorldBoxUVs(pierCapGeo, 5.4);
+
+  const lanternGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xffd27a,
+    emissive: 0xff8c24,
+    emissiveIntensity: 3.4,
+    roughness: 0.18,
+    metalness: 0.05,
   });
 
-  const lanternPositionsX = [-5.4, 0, 5.4];
-  for (const lx of lanternPositionsX) {
+  // Stone entry bollards at both riverbanks + 4 lantern pier pairs across the span
+  const allPierXs = [-16.0, -10.8, -4.15, 4.15, 10.8, 16.0];
+  for (const px of allPierXs) {
+    const py = deckYAt(px);
+    const hasLantern = Math.abs(px) < 13.0;
     for (const side of [-1, 1]) {
-      const post = new THREE.Mesh(lampPostGeo, forgedIronMat);
-      post.position.set(lx, bridgeDeckY + 1.8, side * 1.72);
-      bridgeGroup.add(post);
+      const pz = side * (bridgeWidth / 2 - 0.16);
+      const pierCol = new THREE.Mesh(pierColGeo, stoneMat);
+      pierCol.position.set(px, py + 0.62, pz);
+      pierCol.castShadow = true;
+      pierCol.receiveShadow = true;
+      bridgeGroup.add(pierCol);
 
-      const head = new THREE.Mesh(lampHeadGeo, lampGlowMat);
-      head.position.set(lx, bridgeDeckY + 3.05, side * 1.72);
-      bridgeGroup.add(head);
+      const pierCap = new THREE.Mesh(pierCapGeo, keystoneMat);
+      pierCap.position.set(px, py + 1.30, pz);
+      pierCap.castShadow = true;
+      bridgeGroup.add(pierCap);
+
+      if (hasLantern) {
+        const lantern = createGothicBridgeLantern(
+          forgedIronMat,
+          brushedGoldMat,
+          lanternGlassMat,
+          -side,
+          disposables
+        );
+        lantern.position.set(px, py + 1.38, pz);
+        bridgeGroup.add(lantern);
+      }
     }
   }
 
-  const bridgeLight = new THREE.PointLight(0xffaa44, 8.8, 32, 1.4);
-  bridgeLight.position.set(0, bridgeDeckY + 3.2, 2.4);
+  // Warm flickering bridge lantern illumination bathing the cobblestones and river arches
+  const bridgeLight = new THREE.PointLight(0xffa442, 7.6, 36, 1.35);
+  bridgeLight.position.set(0, deckYAt(0) + 3.4, 2.2);
   bridgeGroup.add(bridgeLight);
 
-  disposables.push(bridgeBodyGeo, paraGeo, lampPostGeo, lampHeadGeo, lampGlowMat);
-  registerLandmark('languages', bridgeGroup, bridgePos, 8.4, 7.2, 7.6, 0xffaa44, bridgeLight, 8.8);
+  disposables.push(bridgeBodyGeo, pierColGeo, pierCapGeo, lanternGlassMat);
+  // Keep rune ring subtly flat on the central cobblestone roadway (NEVER clipping through water!)
+  registerLandmark(
+    'languages',
+    bridgeGroup,
+    bridgePos,
+    8.2,
+    7.6,
+    7.6,
+    0xffaa44,
+    bridgeLight,
+    7.6,
+    deckYAt(0) + 0.12,
+    0.58
+  );
 
   // =========================================================================
-  // 07. LA CITADELLE DES CIMES ('hobbies' / Passions)
-  //     Gothic Cathedral Overlook Terrace + Glowing Stained-Glass Rose Window +
-  //     Twin Pointed Bell-Tower Spires + Blazing Terrace Braziers
+  // 07. BELVÉDÈRE DE LA HAUTE CITADELLE ('hobbies' / Passions)
+  //     Monumental 29m Gothic Cathedral-Keep Belvedere with Grand Staircase,
+  //     Multi-Order Carved Stone Portal, Twin Studded Oak Double Doors with
+  //     Forged Iron Hinges & Gold Knockers, King's Gallery Arcade, Soaring
+  //     Stained-Glass Rose Window, Side Lancet Wings & Twin 16-Sided Bell Towers!
   // =========================================================================
   const citPos = new THREE.Vector3(10.6, groundHeightAt(10.6, -156), -156);
   const citGroup = new THREE.Group();
   citGroup.rotation.y = -0.48;
 
-  // Elevated flagstone overlook terrace
-  const terraceGeo = new THREE.BoxGeometry(10.4, 1.4, 8.4);
+  const terraceTopY = 2.1;
+
+  // 1. Monumental Flagstone Bastion Terrace + Perimeter Parapets + Grand 7-Step Staircase
+  const terraceGeo = new THREE.BoxGeometry(20.6, 4.6, 16.8);
+  applyWorldBoxUVs(terraceGeo, 7.6);
   const terrace = new THREE.Mesh(terraceGeo, stoneMat);
-  terrace.position.set(0, 0.7, 0.6);
+  terrace.position.set(0, terraceTopY - 2.3, -0.4);
   terrace.castShadow = true;
   terrace.receiveShadow = true;
   citGroup.add(terrace);
 
-  // Gothic Cathedral Nave Facade with pointed gable
+  const terraceTrimGeo = new THREE.BoxGeometry(21.1, 0.34, 17.3);
+  applyWorldBoxUVs(terraceTrimGeo, 7.0);
+  const terraceTrim = new THREE.Mesh(terraceTrimGeo, darkStoneMat);
+  terraceTrim.position.set(0, terraceTopY - 0.14, -0.4);
+  terraceTrim.receiveShadow = true;
+  citGroup.add(terraceTrim);
+
+  // Front terrace stone parapet walls flanking the sweeping central staircase opening
+  const frontParapetGeo = new THREE.BoxGeometry(6.2, 1.05, 0.56);
+  applyWorldBoxUVs(frontParapetGeo, 5.5);
+  const frontParapetCapGeo = new THREE.BoxGeometry(6.4, 0.18, 0.74);
+  applyWorldBoxUVs(frontParapetCapGeo, 5.5);
+  const sideParapetGeo = new THREE.BoxGeometry(0.56, 1.05, 16.4);
+  applyWorldBoxUVs(sideParapetGeo, 6.5);
+  const cornerPostGeo = new THREE.BoxGeometry(1.05, 1.65, 1.05);
+  applyWorldBoxUVs(cornerPostGeo, 5.0);
+  for (const side of [-1, 1]) {
+    const fp = new THREE.Mesh(frontParapetGeo, stoneMat);
+    fp.position.set(side * 7.1, terraceTopY + 0.52, 7.75);
+    fp.castShadow = true;
+    fp.receiveShadow = true;
+    citGroup.add(fp);
+
+    const fpc = new THREE.Mesh(frontParapetCapGeo, darkStoneMat);
+    fpc.position.set(side * 7.1, terraceTopY + 1.12, 7.75);
+    citGroup.add(fpc);
+
+    const sp = new THREE.Mesh(sideParapetGeo, stoneMat);
+    sp.position.set(side * 10.05, terraceTopY + 0.52, -0.4);
+    sp.castShadow = true;
+    citGroup.add(sp);
+
+    for (const px of [side * 4.05, side * 10.05]) {
+      const post = new THREE.Mesh(cornerPostGeo, darkStoneMat);
+      post.position.set(px, terraceTopY + 0.82, 7.75);
+      post.castShadow = true;
+      citGroup.add(post);
+    }
+  }
+
+  // Sweeping 7-Step Grand Entrance Staircase + Stepped Cheek Balustrades
+  const grandStepCount = 7;
+  for (let s = 0; s < grandStepCount; s++) {
+    const frac = s / grandStepCount;
+    const stepW = 7.4 + s * 0.24;
+    const stepH = 0.34;
+    const stepD = 0.62;
+    const stGeo = new THREE.BoxGeometry(stepW, stepH + 0.4, stepD);
+    applyWorldBoxUVs(stGeo, 5.8);
+    const stMesh = new THREE.Mesh(stGeo, s % 2 === 0 ? stoneMat : darkStoneMat);
+    stMesh.position.set(0, terraceTopY - stepH * (s + 0.5) - 0.2, 8.2 + s * 0.56);
+    stMesh.castShadow = true;
+    stMesh.receiveShadow = true;
+    citGroup.add(stMesh);
+    disposables.push(stGeo);
+
+    // Cheek balustrade blocks stepping smoothly down each side of the staircase
+    if (s % 2 === 0) {
+      const ckGeo = new THREE.BoxGeometry(0.68, 1.15, 1.25);
+      applyWorldBoxUVs(ckGeo, 4.8);
+      for (const side of [-1, 1]) {
+        const ck = new THREE.Mesh(ckGeo, darkStoneMat);
+        ck.position.set(side * (stepW * 0.5 + 0.32), terraceTopY - frac * 1.9 + 0.22, 8.35 + s * 0.56);
+        ck.castShadow = true;
+        citGroup.add(ck);
+      }
+      disposables.push(ckGeo);
+    }
+  }
+
+  // 2. Towering Gothic Cathedral Nave + Steep Dark Slate Roof + Roof Flèche Spirelet
+  const naveFrontZ = 0.6;
+  const naveDepth = 10.2;
   const facadeShape = new THREE.Shape();
-  facadeShape.moveTo(-4.4, 0);
-  facadeShape.lineTo(4.4, 0);
-  facadeShape.lineTo(4.4, 6.2);
-  facadeShape.lineTo(0, 9.6);
-  facadeShape.lineTo(-4.4, 6.2);
+  facadeShape.moveTo(-5.9, 0);
+  facadeShape.lineTo(5.9, 0);
+  facadeShape.lineTo(5.9, 11.6);
+  facadeShape.lineTo(0, 17.2);
+  facadeShape.lineTo(-5.9, 11.6);
   facadeShape.closePath();
 
   const facadeGeo = new THREE.ExtrudeGeometry(facadeShape, {
-    depth: 3.4,
+    depth: naveDepth,
     bevelEnabled: true,
     bevelThickness: 0.14,
     bevelSize: 0.12,
     bevelSegments: 3,
   });
-  facadeGeo.translate(0, 1.35, -3.6);
+  facadeGeo.translate(0, terraceTopY - 0.05, naveFrontZ - naveDepth);
+  applyWorldBoxUVs(facadeGeo, 8.2);
   const facadeMesh = new THREE.Mesh(facadeGeo, stoneMat);
   facadeMesh.castShadow = true;
   facadeMesh.receiveShadow = true;
   citGroup.add(facadeMesh);
 
-  // Luminous Golden Gothic Stained-Glass Rose Window!
-  const roseGeo = new THREE.CircleGeometry(1.78, 36);
+  // Steep pitched dark slate roof overhanging behind the stone gable + gilded ridge crest
+  const slateRoofMat = new THREE.MeshStandardMaterial({
+    map: pbr.stone.albedo,
+    normalMap: pbr.stone.normal,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    color: 0x353c48,
+    roughness: 0.72,
+    metalness: 0.18,
+  });
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-6.35, 11.2);
+  roofShape.lineTo(0, 17.45);
+  roofShape.lineTo(6.35, 11.2);
+  roofShape.lineTo(5.95, 10.85);
+  roofShape.lineTo(0, 16.65);
+  roofShape.lineTo(-5.95, 10.85);
+  roofShape.closePath();
+  const citRoofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: naveDepth - 0.4, bevelEnabled: false });
+  citRoofGeo.translate(0, terraceTopY - 0.05, naveFrontZ - naveDepth + 0.12);
+  applyWorldBoxUVs(citRoofGeo, 6.5);
+  const citRoofMesh = new THREE.Mesh(citRoofGeo, slateRoofMat);
+  citRoofMesh.castShadow = true;
+  citGroup.add(citRoofMesh);
+
+  // Ornate gilded gable finial & slender central roof flèche spirelet
+  const ridgeFinialGeo = new THREE.CylinderGeometry(0.06, 0.14, 2.6, 8);
+  const gableFinial = new THREE.Mesh(ridgeFinialGeo, brushedGoldMat);
+  gableFinial.position.set(0, terraceTopY + 18.2, naveFrontZ - 0.1);
+  citGroup.add(gableFinial);
+
+  const flecheShaftGeo = new THREE.CylinderGeometry(0.32, 0.46, 3.4, 8);
+  const flecheSpireGeo = new THREE.ConeGeometry(0.42, 4.2, 8);
+  const flecheShaft = new THREE.Mesh(flecheShaftGeo, darkStoneMat);
+  flecheShaft.position.set(0, terraceTopY + 18.0, -4.5);
+  const flecheSpire = new THREE.Mesh(flecheSpireGeo, slateRoofMat);
+  flecheSpire.position.set(0, terraceTopY + 21.7, -4.5);
+  citGroup.add(flecheShaft, flecheSpire);
+
+  // 3. Flanking Crenellated Side Aisle Wings with Glowing Gothic Lancet Stained-Glass Windows
+  const wingGeo = new THREE.BoxGeometry(3.8, 9.2, 7.8);
+  applyWorldBoxUVs(wingGeo, 7.2);
+  const merlonGeo = new THREE.BoxGeometry(0.75, 0.72, 0.56);
+  applyWorldBoxUVs(merlonGeo, 4.0);
+
+  const lancetGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xffd27a,
+    emissive: 0xffa638,
+    emissiveIntensity: 1.55,
+    roughness: 0.24,
+    metalness: 0.1,
+  });
+  const lancetShape = new THREE.Shape();
+  lancetShape.moveTo(-0.54, 0);
+  lancetShape.lineTo(-0.54, 2.95);
+  lancetShape.quadraticCurveTo(-0.46, 3.85, 0, 4.35);
+  lancetShape.quadraticCurveTo(0.46, 3.85, 0.54, 2.95);
+  lancetShape.lineTo(0.54, 0);
+  lancetShape.closePath();
+  const lancetGlassGeo = new THREE.ShapeGeometry(lancetShape, 16);
+
+  const lancetFrameShape = new THREE.Shape();
+  lancetFrameShape.moveTo(-0.74, -0.14);
+  lancetFrameShape.lineTo(-0.74, 3.0);
+  lancetFrameShape.quadraticCurveTo(-0.62, 4.05, 0, 4.62);
+  lancetFrameShape.quadraticCurveTo(0.62, 4.05, 0.74, 3.0);
+  lancetFrameShape.lineTo(0.74, -0.14);
+  lancetFrameShape.closePath();
+  lancetFrameShape.holes.push(lancetShape);
+  const lancetFrameGeo = new THREE.ExtrudeGeometry(lancetFrameShape, {
+    depth: 0.28,
+    bevelEnabled: true,
+    bevelThickness: 0.04,
+    bevelSize: 0.03,
+    bevelSegments: 2,
+  });
+  applyWorldBoxUVs(lancetFrameGeo, 4.5);
+
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(wingGeo, stoneMat);
+    wing.position.set(side * 7.6, terraceTopY + 4.55, -3.7);
+    wing.castShadow = true;
+    wing.receiveShadow = true;
+    citGroup.add(wing);
+
+    for (let m = 0; m < 3; m++) {
+      const merl = new THREE.Mesh(merlonGeo, darkStoneMat);
+      merl.position.set(side * (6.4 + m * 1.2), terraceTopY + 9.48, 0.0);
+      citGroup.add(merl);
+    }
+
+    const lg = new THREE.Mesh(lancetGlassGeo, lancetGlassMat);
+    lg.position.set(side * 7.6, terraceTopY + 2.5, 0.24);
+    citGroup.add(lg);
+
+    const lf = new THREE.Mesh(lancetFrameGeo, darkStoneMat);
+    lf.position.set(side * 7.6, terraceTopY + 2.5, 0.08);
+    citGroup.add(lf);
+  }
+
+  // 4. Four Multi-Stepped Gothic Stone Buttresses with Drip Ledges & Spire Pinnacles
+  const buttressMainGeo = new THREE.BoxGeometry(0.96, 12.2, 1.38);
+  applyWorldBoxUVs(buttressMainGeo, 6.4);
+  const buttressLedgeGeo = new THREE.BoxGeometry(1.18, 0.34, 1.62);
+  applyWorldBoxUVs(buttressLedgeGeo, 5.2);
+  const buttressCapGeo = new THREE.ConeGeometry(0.74, 2.35, 4);
+  buttressCapGeo.rotateY(Math.PI / 4);
+  applyWorldBoxUVs(buttressCapGeo, 5.0);
+  const pinFinialGeo = new THREE.SphereGeometry(0.11, 8, 8);
+
+  for (const bx of [-5.85, -3.62, 3.62, 5.85]) {
+    const isInner = Math.abs(bx) < 4.5;
+    const hScale = isInner ? 1.06 : 0.94;
+    const bz = isInner ? naveFrontZ + 0.36 : naveFrontZ + 0.16;
+    const bMesh = new THREE.Mesh(buttressMainGeo, darkStoneMat);
+    bMesh.position.set(bx, terraceTopY + 6.0 * hScale, bz);
+    bMesh.scale.y = hScale;
+    bMesh.castShadow = true;
+    bMesh.receiveShadow = true;
+    citGroup.add(bMesh);
+
+    for (const ly of [4.8, 8.6, 12.0 * hScale]) {
+      const ledge = new THREE.Mesh(buttressLedgeGeo, stoneMat);
+      ledge.position.set(bx, terraceTopY + ly, bz + 0.04);
+      citGroup.add(ledge);
+    }
+
+    const bCap = new THREE.Mesh(buttressCapGeo, darkStoneMat);
+    bCap.position.set(bx, terraceTopY + 12.1 * hScale + 1.18, bz);
+    bCap.castShadow = true;
+    citGroup.add(bCap);
+
+    const pf = new THREE.Mesh(pinFinialGeo, brushedGoldMat);
+    pf.position.set(bx, terraceTopY + 12.1 * hScale + 2.42, bz);
+    citGroup.add(pf);
+  }
+
+  // 5. ULTRA-DETAILED PHOTOREALISTIC GOTHIC ENTRANCE PORTAL
+  //    3-Step Carved Stoop + 3-Order Recessed Pointed Archivolts + 6 Fluted Jamb Colonnettes +
+  //    Carved Stone Gablet (Wimperg) + Tympanum Sunburst Medallion + Central Trumeau Pillar +
+  //    Twin Solid Oak Double Doors (PBR planks/panels) + 6 Forged-Iron Fleur-de-Lis Strap Hinges +
+  //    Twin Brushed-Gold Ring Knockers + Twin Hanging Wrought-Iron Wall Sconce Lanterns!
+  const portalBaseY = terraceTopY + 0.54;
+
+  // 3-step stone entrance stoop elevating the cathedral doors above the main bastion deck
+  for (let ps = 0; ps < 3; ps++) {
+    const pStepGeo = new THREE.BoxGeometry(7.0 - ps * 0.65, 0.20, 2.3 - ps * 0.42);
+    applyWorldBoxUVs(pStepGeo, 5.4);
+    const pStep = new THREE.Mesh(pStepGeo, ps === 2 ? darkStoneMat : stoneMat);
+    pStep.position.set(0, terraceTopY + 0.09 + ps * 0.18, naveFrontZ + 1.35 - ps * 0.22);
+    pStep.castShadow = true;
+    pStep.receiveShadow = true;
+    citGroup.add(pStep);
+    disposables.push(pStepGeo);
+  }
+
+  // Helper to create a carved pointed Gothic arch molding band (outer contour - inner contour)
+  const buildPointedArchivolt = (
+    outerW: number,
+    innerW: number,
+    springH: number,
+    outerApexH: number,
+    innerApexH: number,
+    depth: number,
+    zStart: number,
+    mat: THREE.Material
+  ) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-outerW, 0);
+    sh.lineTo(-outerW, springH);
+    sh.quadraticCurveTo(-outerW * 0.88, outerApexH * 0.86, 0, outerApexH);
+    sh.quadraticCurveTo(outerW * 0.88, outerApexH * 0.86, outerW, springH);
+    sh.lineTo(outerW, 0);
+    sh.lineTo(innerW, 0);
+    sh.lineTo(innerW, springH - 0.06);
+    sh.quadraticCurveTo(innerW * 0.88, innerApexH * 0.86, 0, innerApexH);
+    sh.quadraticCurveTo(-innerW * 0.88, innerApexH * 0.86, -innerW, springH - 0.06);
+    sh.lineTo(-innerW, 0);
+    sh.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(sh, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.055,
+      bevelSize: 0.045,
+      bevelSegments: 2,
+      curveSegments: 24,
+    });
+    geo.translate(0, portalBaseY, zStart);
+    applyWorldBoxUVs(geo, 5.2);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    citGroup.add(mesh);
+    disposables.push(geo);
+  };
+
+  // 3 stepped concentric Gothic stone archivolts creating deep architectural shadow relief
+  buildPointedArchivolt(3.05, 2.54, 3.72, 6.55, 6.02, 0.56, naveFrontZ + 0.92, stoneMat);
+  buildPointedArchivolt(2.58, 2.12, 3.68, 6.06, 5.56, 0.54, naveFrontZ + 0.50, darkStoneMat);
+  buildPointedArchivolt(2.16, 1.72, 3.62, 5.60, 5.14, 0.48, naveFrontZ + 0.14, stoneMat);
+
+  // 6 Fluted Carved Jamb Colonnettes (3 per side stepping inward with plinths & capitals)
+  const jambColGeo = new THREE.CylinderGeometry(0.115, 0.135, 3.45, 12);
+  const jambCapGeo = new THREE.BoxGeometry(0.32, 0.24, 0.32);
+  const jambPlinthGeo = new THREE.BoxGeometry(0.36, 0.34, 0.36);
+  const jambSteps = [
+    { x: 2.74, z: naveFrontZ + 1.24 },
+    { x: 2.32, z: naveFrontZ + 0.84 },
+    { x: 1.90, z: naveFrontZ + 0.46 },
+  ];
+  for (const side of [-1, 1]) {
+    for (const js of jambSteps) {
+      const col = new THREE.Mesh(jambColGeo, darkStoneMat);
+      col.position.set(side * js.x, portalBaseY + 1.85, js.z);
+      col.castShadow = true;
+      citGroup.add(col);
+
+      const plinth = new THREE.Mesh(jambPlinthGeo, stoneMat);
+      plinth.position.set(side * js.x, portalBaseY + 0.17, js.z);
+      citGroup.add(plinth);
+
+      const cap = new THREE.Mesh(jambCapGeo, stoneMat);
+      cap.position.set(side * js.x, portalBaseY + 3.62, js.z);
+      citGroup.add(cap);
+    }
+  }
+
+  // Carved Triangular Stone Gablet (Wimperg) crowning the portal arch + sculpted gold crest
+  const gabletShape = new THREE.Shape();
+  gabletShape.moveTo(-3.26, 3.65);
+  gabletShape.lineTo(0, 7.65);
+  gabletShape.lineTo(3.26, 3.65);
+  gabletShape.lineTo(2.85, 3.65);
+  gabletShape.lineTo(0, 7.12);
+  gabletShape.lineTo(-2.85, 3.65);
+  gabletShape.closePath();
+  const gabletGeo = new THREE.ExtrudeGeometry(gabletShape, {
+    depth: 0.38,
+    bevelEnabled: true,
+    bevelThickness: 0.045,
+    bevelSize: 0.04,
+    bevelSegments: 2,
+  });
+  gabletGeo.translate(0, portalBaseY, naveFrontZ + 1.22);
+  applyWorldBoxUVs(gabletGeo, 5.0);
+  const gabletMesh = new THREE.Mesh(gabletGeo, darkStoneMat);
+  gabletMesh.castShadow = true;
+  citGroup.add(gabletMesh);
+
+  const gabletFinial = new THREE.Mesh(pinFinialGeo, brushedGoldMat);
+  gabletFinial.scale.setScalar(1.45);
+  gabletFinial.position.set(0, portalBaseY + 7.82, naveFrontZ + 1.40);
+  citGroup.add(gabletFinial);
+
+  // Heavy Carved Stone Lintel Beam + Recessed Tympanum Arch + Gilded Sunburst Medallion
+  const lintelGeo = new THREE.BoxGeometry(3.85, 0.36, 0.52);
+  applyWorldBoxUVs(lintelGeo, 4.6);
+  const lintel = new THREE.Mesh(lintelGeo, darkStoneMat);
+  lintel.position.set(0, portalBaseY + 3.66, naveFrontZ + 0.34);
+  lintel.castShadow = true;
+  citGroup.add(lintel);
+
+  const tympShape = new THREE.Shape();
+  tympShape.moveTo(-1.76, 3.74);
+  tympShape.quadraticCurveTo(-1.54, 4.62, 0, 5.18);
+  tympShape.quadraticCurveTo(1.54, 4.62, 1.76, 3.74);
+  tympShape.closePath();
+  const tympGeo = new THREE.ExtrudeGeometry(tympShape, { depth: 0.24, bevelEnabled: false });
+  tympGeo.translate(0, portalBaseY, naveFrontZ + 0.06);
+  applyWorldBoxUVs(tympGeo, 4.4);
+  const tympMesh = new THREE.Mesh(tympGeo, darkStoneMat);
+  citGroup.add(tympMesh);
+
+  // Ornate Gilded Gothic Quatrefoil / Sunburst Relief Medallion set into the stone tympanum
+  const tympRingGeo = new THREE.TorusGeometry(0.46, 0.055, 10, 28);
+  const tympRing = new THREE.Mesh(tympRingGeo, brushedGoldMat);
+  tympRing.position.set(0, portalBaseY + 4.38, naveFrontZ + 0.33);
+  citGroup.add(tympRing);
+
+  const tympCoreGeo = new THREE.OctahedronGeometry(0.18, 0);
+  const tympCore = new THREE.Mesh(tympCoreGeo, brushedGoldMat);
+  tympCore.position.set(0, portalBaseY + 4.38, naveFrontZ + 0.35);
+  citGroup.add(tympCore);
+
+  const tympRayGeo = new THREE.BoxGeometry(0.05, 0.86, 0.05);
+  for (let r = 0; r < 4; r++) {
+    const ray = new THREE.Mesh(tympRayGeo, brushedGoldMat);
+    ray.position.set(0, portalBaseY + 4.38, naveFrontZ + 0.33);
+    ray.rotation.z = (r / 4) * Math.PI;
+    citGroup.add(ray);
+  }
+
+  // Central Carved Stone Trumeau Pillar dividing the twin oak cathedral doors
+  const trumeauGeo = new THREE.BoxGeometry(0.30, 3.55, 0.42);
+  applyWorldBoxUVs(trumeauGeo, 4.2);
+  const trumeau = new THREE.Mesh(trumeauGeo, darkStoneMat);
+  trumeau.position.set(0, portalBaseY + 1.78, naveFrontZ + 0.34);
+  trumeau.castShadow = true;
+  citGroup.add(trumeau);
+
+  const trumeauCapGeo = new THREE.BoxGeometry(0.46, 0.24, 0.54);
+  const trumeauCap = new THREE.Mesh(trumeauCapGeo, stoneMat);
+  trumeauCap.position.set(0, portalBaseY + 3.44, naveFrontZ + 0.35);
+  citGroup.add(trumeauCap);
+
+  // TWIN SOLID CARVED OAK CATHEDRAL DOUBLE DOORS (Photorealistic PBR Planks + Recessed Panels)
+  const oakDoorMat = new THREE.MeshStandardMaterial({
+    map: pbr.cathedralDoor.albedo,
+    normalMap: pbr.cathedralDoor.normal,
+    normalScale: new THREE.Vector2(1.85, 1.85),
+    roughnessMap: pbr.cathedralDoor.roughness,
+    roughness: 0.78,
+    metalness: 0.08,
+  });
+
+  const doorLeafGeo = new THREE.BoxGeometry(1.54, 3.56, 0.22);
+  const doorStileVGeo = new THREE.BoxGeometry(0.11, 3.56, 0.06);
+  const strapMainGeo = new THREE.BoxGeometry(1.24, 0.10, 0.045);
+  const strapTipGeo = new THREE.BoxGeometry(0.22, 0.22, 0.045);
+  const hingeBarrelGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.24, 8);
+  const studGeo = new THREE.SphereGeometry(0.026, 8, 6);
+  const knockerPlateGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.045, 16);
+  knockerPlateGeo.rotateX(Math.PI / 2);
+  const knockerRingGeo = new THREE.TorusGeometry(0.115, 0.024, 10, 22);
+
+  for (const side of [-1, 1]) {
+    const leafX = side * 0.92;
+    const leafZ = naveFrontZ + 0.20;
+
+    const leaf = new THREE.Mesh(doorLeafGeo, oakDoorMat);
+    leaf.position.set(leafX, portalBaseY + 1.78, leafZ);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    citGroup.add(leaf);
+
+    // 3D raised oak meeting stile molding along inner & outer vertical edges
+    for (const edgeSide of [-1, 1]) {
+      const stile = new THREE.Mesh(doorStileVGeo, leatherMat);
+      stile.position.set(leafX + edgeSide * 0.71, portalBaseY + 1.78, leafZ + 0.11);
+      citGroup.add(stile);
+    }
+
+    // 3 Ornate Forged-Iron Strap Hinges per door leaf with fleur-de-lis diamond tips & iron rivets
+    const hingeYs = [0.62, 1.78, 2.94];
+    for (const hy of hingeYs) {
+      const strap = new THREE.Mesh(strapMainGeo, forgedIronMat);
+      strap.position.set(leafX + side * 0.11, portalBaseY + hy, leafZ + 0.13);
+      strap.castShadow = true;
+      citGroup.add(strap);
+
+      const tip = new THREE.Mesh(strapTipGeo, forgedIronMat);
+      tip.position.set(leafX - side * 0.50, portalBaseY + hy, leafZ + 0.135);
+      tip.rotation.z = Math.PI / 4;
+      citGroup.add(tip);
+
+      const barrel = new THREE.Mesh(hingeBarrelGeo, forgedIronMat);
+      barrel.position.set(leafX + side * 0.73, portalBaseY + hy, leafZ + 0.14);
+      citGroup.add(barrel);
+
+      for (let st = 0; st < 4; st++) {
+        const stud = new THREE.Mesh(studGeo, brushedGoldMat);
+        stud.position.set(leafX + side * (0.58 - st * 0.34), portalBaseY + hy, leafZ + 0.155);
+        citGroup.add(stud);
+      }
+    }
+
+    // Sculpted Forged-Iron Rosette Backplate + Heavy Brushed-Gold Ring Knocker
+    const knockerX = leafX - side * 0.44;
+    const knockerY = portalBaseY + 1.44;
+    const kPlate = new THREE.Mesh(knockerPlateGeo, forgedIronMat);
+    kPlate.position.set(knockerX, knockerY, leafZ + 0.13);
+    citGroup.add(kPlate);
+
+    const kRing = new THREE.Mesh(knockerRingGeo, brushedGoldMat);
+    kRing.position.set(knockerX, knockerY - 0.11, leafZ + 0.17);
+    kRing.rotation.x = 0.22;
+    citGroup.add(kRing);
+  }
+
+  // Twin Hanging Wrought-Iron Wall Sconce Lanterns framing the cathedral portal
+  const sconceBracketGeo = new THREE.BoxGeometry(0.10, 0.10, 0.65);
+  const sconceCageGeo = new THREE.CylinderGeometry(0.18, 0.13, 0.44, 6, 1, true);
+  const sconceCoreGeo = new THREE.CylinderGeometry(0.12, 0.09, 0.34, 8);
+  const sconceCapGeo = new THREE.ConeGeometry(0.24, 0.24, 6);
+  for (const side of [-1, 1]) {
+    const sx = side * 3.36;
+    const sy = portalBaseY + 3.05;
+    const sz = naveFrontZ + 1.52;
+    const bracket = new THREE.Mesh(sconceBracketGeo, forgedIronMat);
+    bracket.position.set(sx, sy + 0.26, sz - 0.22);
+    citGroup.add(bracket);
+
+    const sCap = new THREE.Mesh(sconceCapGeo, forgedIronMat);
+    sCap.position.set(sx, sy + 0.18, sz + 0.08);
+    citGroup.add(sCap);
+
+    const sCage = new THREE.Mesh(sconceCageGeo, forgedIronMat);
+    sCage.position.set(sx, sy - 0.12, sz + 0.08);
+    citGroup.add(sCage);
+
+    const sCore = new THREE.Mesh(sconceCoreGeo, lanternGlassMat);
+    sCore.position.set(sx, sy - 0.12, sz + 0.08);
+    citGroup.add(sCore);
+  }
+
+  // Dedicated warm golden candlelight bathing the carved entrance portal & oak doors
+  const portalDoorLight = new THREE.PointLight(0xffaa44, 6.4, 18, 1.6);
+  portalDoorLight.position.set(0, portalBaseY + 2.8, naveFrontZ + 2.6);
+  citGroup.add(portalDoorLight);
+
+  // 6. King's Gallery Blind Arcade spanning horizontally between the Portal & Rose Window
+  const galleryLedgeGeo = new THREE.BoxGeometry(11.6, 0.30, 0.62);
+  applyWorldBoxUVs(galleryLedgeGeo, 6.2);
+  const galleryLower = new THREE.Mesh(galleryLedgeGeo, darkStoneMat);
+  galleryLower.position.set(0, terraceTopY + 8.35, naveFrontZ + 0.26);
+  const galleryUpper = new THREE.Mesh(galleryLedgeGeo, darkStoneMat);
+  galleryUpper.position.set(0, terraceTopY + 9.68, naveFrontZ + 0.26);
+  citGroup.add(galleryLower, galleryUpper);
+
+  const galleryColGeo = new THREE.CylinderGeometry(0.085, 0.095, 1.25, 10);
+  for (let gc = -4; gc <= 4; gc++) {
+    if (Math.abs(gc) <= 1) continue; // Keep clear for the proud carved portal gablet apex
+    const col = new THREE.Mesh(galleryColGeo, stoneMat);
+    col.position.set(gc * 1.18, terraceTopY + 9.02, naveFrontZ + 0.32);
+    citGroup.add(col);
+  }
+
+  // 7. Monumental Glowing Stained-Glass Rose Window recessed in carved stone tracery ring
+  const roseY = terraceTopY + 12.15;
+  const roseGeo = new THREE.CircleGeometry(2.48, 42);
   const roseMat = new THREE.MeshStandardMaterial({
     map: pbr.roseWindow,
     emissiveMap: pbr.roseWindow,
     emissive: 0xffb84d,
     emissiveIntensity: 1.65,
-    roughness: 0.3,
+    roughness: 0.28,
   });
   const roseMesh = new THREE.Mesh(roseGeo, roseMat);
-  roseMesh.position.set(0, 6.2, -0.02);
+  roseMesh.position.set(0, roseY, naveFrontZ + 0.14);
   citGroup.add(roseMesh);
 
-  const roseFrameGeo = new THREE.TorusGeometry(1.84, 0.16, 12, 36);
+  const roseFrameGeo = new THREE.TorusGeometry(2.58, 0.28, 14, 42);
   const roseFrame = new THREE.Mesh(roseFrameGeo, darkStoneMat);
-  roseFrame.position.set(0, 6.2, -0.02);
+  roseFrame.position.set(0, roseY, naveFrontZ + 0.12);
   citGroup.add(roseFrame);
 
-  // Twin Gothic Bell Towers & Pointed Spires flanking the cathedral facade
-  const towerGeo = new THREE.CylinderGeometry(1.15, 1.35, 9.5, 8);
-  const spireGeo = new THREE.ConeGeometry(1.28, 4.4, 8);
+  const roseOuterRingGeo = new THREE.TorusGeometry(2.86, 0.14, 12, 42);
+  const roseOuterRing = new THREE.Mesh(roseOuterRingGeo, stoneMat);
+  roseOuterRing.position.set(0, roseY, naveFrontZ + 0.22);
+  citGroup.add(roseOuterRing);
+
+  // 8. Twin Soaring 16-Sided Gothic Bell Towers (29m Total Height!) with Belfry Windows & Slate Spires
+  const towerPlinthGeo = new THREE.BoxGeometry(4.1, 4.8, 4.1);
+  applyWorldBoxUVs(towerPlinthGeo, 6.8);
+  const towerGeo = new THREE.CylinderGeometry(1.62, 1.92, 15.2, 16);
+  applyWorldBoxUVs(towerGeo, 7.6);
+  const towerBandGeo = new THREE.TorusGeometry(1.82, 0.18, 10, 24);
+  towerBandGeo.rotateX(Math.PI / 2);
+  const towerCrownGeo = new THREE.CylinderGeometry(2.04, 1.72, 0.85, 16);
+  applyWorldBoxUVs(towerCrownGeo, 6.0);
+  const spireGeo = new THREE.ConeGeometry(1.94, 8.2, 16);
+  applyWorldBoxUVs(spireGeo, 6.5);
+  const belfryWinGeo = new THREE.BoxGeometry(0.62, 2.15, 0.14);
+
   for (const side of [-1, 1]) {
+    const tx = side * 7.15;
+    const tz = -1.65;
+
+    const plinth = new THREE.Mesh(towerPlinthGeo, darkStoneMat);
+    plinth.position.set(tx, terraceTopY + 2.35, tz);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    citGroup.add(plinth);
+
     const tw = new THREE.Mesh(towerGeo, stoneMat);
-    tw.position.set(side * 4.5, 5.8, -1.8);
+    tw.position.set(tx, terraceTopY + 11.4, tz);
     tw.castShadow = true;
     tw.receiveShadow = true;
     citGroup.add(tw);
 
-    const sp = new THREE.Mesh(spireGeo, darkStoneMat);
-    sp.position.set(side * 4.5, 12.6, -1.8);
+    for (const bandY of [5.2, 10.0, 14.8, 18.6]) {
+      const band = new THREE.Mesh(towerBandGeo, darkStoneMat);
+      band.position.set(tx, terraceTopY + bandY, tz);
+      citGroup.add(band);
+    }
+
+    const crown = new THREE.Mesh(towerCrownGeo, darkStoneMat);
+    crown.position.set(tx, terraceTopY + 19.1, tz);
+    crown.castShadow = true;
+    citGroup.add(crown);
+
+    // Warm illuminated Gothic belfry lancet slots ringing the upper bell chamber
+    for (let bw = 0; bw < 4; bw++) {
+      const ba = (bw / 4) * Math.PI * 2;
+      const bWin = new THREE.Mesh(belfryWinGeo, lancetGlassMat);
+      bWin.position.set(
+        tx + Math.sin(ba) * 1.66,
+        terraceTopY + 16.8,
+        tz + Math.cos(ba) * 1.66
+      );
+      bWin.rotation.y = ba;
+      citGroup.add(bWin);
+    }
+
+    const sp = new THREE.Mesh(spireGeo, slateRoofMat);
+    sp.position.set(tx, terraceTopY + 23.5, tz);
     sp.castShadow = true;
     citGroup.add(sp);
+
+    const spFin = new THREE.Mesh(ridgeFinialGeo, brushedGoldMat);
+    spFin.scale.setScalar(0.85);
+    spFin.position.set(tx, terraceTopY + 28.4, tz);
+    citGroup.add(spFin);
   }
 
-  // Twin blazing gothic terrace braziers
-  const citBraz1 = createIronBrazier(forgedIronMat, 1.05, 8.1, fireMaterials, smokeMaterials, disposables);
-  citBraz1.group.position.set(-3.2, 1.4, 3.6);
-  const citBraz2 = createIronBrazier(forgedIronMat, 1.05, 11.4, fireMaterials, smokeMaterials, disposables);
-  citBraz2.group.position.set(3.2, 1.4, 3.6);
-  citGroup.add(citBraz1.group, citBraz2.group);
+  // 9. Four Blazing Gothic Iron Braziers framing the Grand Staircase & Terrace Overlook
+  const citBraz1 = createIronBrazier(forgedIronMat, 1.15, 8.1, fireMaterials, smokeMaterials, disposables);
+  citBraz1.group.position.set(-4.05, terraceTopY + 1.62, 7.75);
+  const citBraz2 = createIronBrazier(forgedIronMat, 1.15, 11.4, fireMaterials, smokeMaterials, disposables);
+  citBraz2.group.position.set(4.05, terraceTopY + 1.62, 7.75);
+  const citBraz3 = createIronBrazier(forgedIronMat, 1.0, 14.7, fireMaterials, smokeMaterials, disposables);
+  citBraz3.group.position.set(-10.05, terraceTopY + 1.62, 7.75);
+  const citBraz4 = createIronBrazier(forgedIronMat, 1.0, 17.2, fireMaterials, smokeMaterials, disposables);
+  citBraz4.group.position.set(10.05, terraceTopY + 1.62, 7.75);
+  citGroup.add(citBraz1.group, citBraz2.group, citBraz3.group, citBraz4.group);
 
-  const citLight = new THREE.PointLight(0xffbe5c, 8.2, 32, 1.4);
-  citLight.position.set(0, 6.2, 2.2);
+  const citLight = new THREE.PointLight(0xffbe5c, 9.6, 44, 1.35);
+  citLight.position.set(0, terraceTopY + 10.5, 4.8);
   citGroup.add(citLight);
 
-  disposables.push(terraceGeo, facadeGeo, roseGeo, roseMat, roseFrameGeo, towerGeo, spireGeo);
-  registerLandmark('hobbies', citGroup, citPos, 13.8, 6.4, 12.5, 0xffbe5c, citLight, 8.2);
+  disposables.push(
+    terraceGeo,
+    terraceTrimGeo,
+    frontParapetGeo,
+    frontParapetCapGeo,
+    sideParapetGeo,
+    cornerPostGeo,
+    facadeGeo,
+    slateRoofMat,
+    citRoofGeo,
+    ridgeFinialGeo,
+    flecheShaftGeo,
+    flecheSpireGeo,
+    wingGeo,
+    merlonGeo,
+    lancetGlassMat,
+    lancetGlassGeo,
+    lancetFrameGeo,
+    buttressMainGeo,
+    buttressLedgeGeo,
+    buttressCapGeo,
+    pinFinialGeo,
+    jambColGeo,
+    jambCapGeo,
+    jambPlinthGeo,
+    gabletGeo,
+    lintelGeo,
+    tympGeo,
+    tympRingGeo,
+    tympCoreGeo,
+    tympRayGeo,
+    trumeauGeo,
+    trumeauCapGeo,
+    oakDoorMat,
+    doorLeafGeo,
+    doorStileVGeo,
+    strapMainGeo,
+    strapTipGeo,
+    hingeBarrelGeo,
+    studGeo,
+    knockerPlateGeo,
+    knockerRingGeo,
+    sconceBracketGeo,
+    sconceCageGeo,
+    sconceCoreGeo,
+    sconceCapGeo,
+    galleryLedgeGeo,
+    galleryColGeo,
+    roseGeo,
+    roseMat,
+    roseFrameGeo,
+    roseOuterRingGeo,
+    towerPlinthGeo,
+    towerGeo,
+    towerBandGeo,
+    towerCrownGeo,
+    spireGeo,
+    belfryWinGeo
+  );
+  registerLandmark('hobbies', citGroup, citPos, 22.0, 10.5, 22.0, 0xffbe5c, citLight, 9.6, terraceTopY + 0.08, 0.92);
 
   // =========================================================================
   // 8 CINEMATIC 3D CAMERA KEYFRAMES ALONG THE RIVER VALLEY SPLINE
@@ -1156,11 +3365,11 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
       lookAt: new THREE.Vector3(-2.6, 1.9, -11.5),
     },
     {
-      // 01: Profile — Intimate Angle on Campfire, Pavilion & Greatsword
+      // 01: Profile — Warm Cozy Framing Right Into the Furnished Pavilion, Rug, Campfire & Greatsword
       chapterId: 'me',
       progress: JOURNEY_STOPS[1].progress,
-      position: new THREE.Vector3(1.6, 3.6, 2.6),
-      lookAt: campPos.clone().add(new THREE.Vector3(0.4, 2.0, 0)),
+      position: new THREE.Vector3(0.4, 3.25, 2.35),
+      lookAt: campPos.clone().add(new THREE.Vector3(-0.35, 1.55, -0.35)),
     },
     {
       // 02: Experiences — Dramatic Approach to the Swirling Ancient Rune Portal
@@ -1177,11 +3386,11 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
       lookAt: forgePos.clone().add(new THREE.Vector3(0, 2.2, 0)),
     },
     {
-      // 04: Education — Sweeping View of the Sunlit Emerald Grove Sacred Oak
+      // 04: Education — Majestic Sweeping Vista of the Mythic Yggdrasil World Tree & Sacred Well of Urd
       chapterId: 'education',
       progress: JOURNEY_STOPS[4].progress,
-      position: new THREE.Vector3(0.4, 5.2, -62.5),
-      lookAt: grovePos.clone().add(new THREE.Vector3(0, 4.0, 0)),
+      position: new THREE.Vector3(-1.8, 5.4, -59.2),
+      lookAt: grovePos.clone().add(new THREE.Vector3(0.2, 5.6, 0)),
     },
     {
       // 05: Certifications — Elevated Orbital View of the Hovering Astral Prism D20
@@ -1191,18 +3400,18 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
       lookAt: prismPos.clone().add(new THREE.Vector3(0, 4.5, 0)),
     },
     {
-      // 06: Languages — Cinematic Low-River Approach to the Glowing 3-Arch Lantern Bridge
+      // 06: Languages — Sweeping 3/4 River Vista of the Bank-to-Bank 3-Arch Lantern Bridge
       chapterId: 'languages',
       progress: JOURNEY_STOPS[6].progress,
-      position: new THREE.Vector3(bridgeX - 7.5, 4.6, -112.5),
-      lookAt: bridgePos.clone().add(new THREE.Vector3(0, 4.2, 0)),
+      position: new THREE.Vector3(bridgeX - 8.2, 5.2, -108.5),
+      lookAt: bridgePos.clone().add(new THREE.Vector3(1.2, 2.8, 0)),
     },
     {
-      // 07: Hobbies — Heroic Finale Ascent to the Gothic Citadel Overlook & Rose Window
+      // 07: Hobbies — Heroic Finale Ascent Framing the Grand Belvedere, Carved Entrance Portal & Soaring Bell Towers
       chapterId: 'hobbies',
       progress: JOURNEY_STOPS[7].progress,
-      position: new THREE.Vector3(-2.5, 9.2, -138.0),
-      lookAt: citPos.clone().add(new THREE.Vector3(0, 6.2, -1.0)),
+      position: new THREE.Vector3(-6.4, 10.6, -132.5),
+      lookAt: citPos.clone().add(new THREE.Vector3(0.4, 9.2, -0.4)),
     },
   ];
 
@@ -1214,6 +3423,10 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
     hitProxies,
     cameraKeyframes,
 
+    applyFinish(finish: FinishConfig) {
+      targetSacredOakColor.setHex(finish.sacredOakTintHex);
+    },
+
     triggerPulse() {
       pulseEnergy = 1.0;
     },
@@ -1221,6 +3434,23 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
     update({ elapsed, delta, hoveredId, activeId, magicIntensity, reducedMotion }) {
       const t = reducedMotion ? elapsed * 0.18 : elapsed;
       pulseEnergy = THREE.MathUtils.damp(pulseEnergy, 0, 3.0, delta);
+
+      // Smoothly adapt Yggdrasil World Tree canopy & bioluminescent tendrils to current season
+      const seasonLerp = 1 - Math.exp(-3.2 * delta);
+      sacredCanopyMat.color.lerp(targetSacredOakColor, seasonLerp);
+      yggVeinsUniforms.uTime.value = t;
+      yggVeinsUniforms.uTint.value.copy(sacredCanopyMat.color);
+      yggTendrilUniforms.uTime.value = t;
+      yggTendrilUniforms.uTint.value.copy(sacredCanopyMat.color);
+      yggSpringUniforms.uTime.value = t;
+      yggVeilUniforms.uTime.value = t;
+      yggWispUniforms.uTime.value = t;
+
+      // Gently wave the Commander's Pavilion pennant banner & subtle lantern sway
+      pennantMesh.rotation.y = -0.35 + Math.sin(t * 2.4) * 0.14;
+      hangLantern.rotation.z = Math.sin(t * 1.35) * 0.045;
+      hangLantern.rotation.x = Math.cos(t * 1.1) * 0.03;
+      tentInteriorLight.intensity = 4.9 + Math.sin(t * 6.4) * 0.35 + Math.cos(t * 11.2) * 0.18;
 
       // Animate all live 3D burning flames & rising smoke plumes
       for (const fm of fireMaterials) {
@@ -1239,11 +3469,11 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
       // Animate flowing molten lava trench in the Adamantine Forge
       lavaUniforms.uTime.value = t;
 
-      // Animate floating Astral Prism D20 & 3 counter-rotating gilded armillary rings
+      // Animate floating D&D Numbered D20 & 3 counter-rotating gilded armillary rings
       relicGroup.position.y = 4.65 + Math.sin(t * 1.45) * 0.24;
-      d20Mesh.rotation.y = t * 0.45;
-      d20Mesh.rotation.x = Math.sin(t * 0.65) * 0.28;
-      d20Edges.rotation.copy(d20Mesh.rotation);
+      d20Rig.rotation.y = t * 0.42;
+      d20Rig.rotation.x = Math.sin(t * 0.55) * 0.52;
+      d20Rig.rotation.z = Math.cos(t * 0.36) * 0.26;
       armRing1.rotation.y = t * 0.62;
       armRing1.rotation.z = Math.sin(t * 0.4) * 0.35;
       armRing2.rotation.x = -t * 0.48;
@@ -1251,12 +3481,12 @@ export function createFantasyLandmarks(pbr: FantasyPbrLibrary): FantasyLandmarks
       armRing3.rotation.y = -t * 0.34;
       armRing3.rotation.x = Math.cos(t * 0.35) * 0.42;
 
-      // Animate each landmark's rune halo & dynamic flickering point light
+      // Animate each landmark's FLAT ground rune halo (rotation.y!) & dynamic flickering point light
       for (let i = 0; i < landmarks.length; i++) {
         const lm = landmarks[i];
         const isHot = lm.id === hoveredId || lm.id === activeId;
-        lm.auraMesh.rotation.z = t * (isHot ? 0.55 : 0.18);
-        const targetOpacity = lm.id === activeId ? 0.72 : lm.id === hoveredId ? 0.54 : 0.18;
+        lm.auraMesh.rotation.y = t * (isHot ? 0.45 : 0.14);
+        const targetOpacity = lm.id === activeId ? 0.42 : lm.id === hoveredId ? 0.32 : 0.08;
         lm.auraMat.opacity = THREE.MathUtils.damp(lm.auraMat.opacity, targetOpacity, 6.0, delta);
 
         const flicker =

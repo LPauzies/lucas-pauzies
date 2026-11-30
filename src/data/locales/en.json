@@ -45,8 +45,8 @@
       "nextStepAria": "Next chapter",
       "intensityLabel": "Intensity",
       "intensityAria": "Scene light and atmospheric effect intensity",
-      "atmosphereLabel": "Mood",
-      "atmosphereAria": "{label} atmosphere",
+      "atmosphereLabel": "Season",
+      "atmosphereAria": "{label} season",
       "audioActive": "Audio on",
       "audioInactive": "Audio"
     },
@@ -87,9 +87,10 @@
     "label": "Overview"
   },
   "finishes": {
-    "coast-dusk": "Sword Coast Dusk",
-    "moonrise": "Moonrise",
-    "avernus-dawn": "Avernus Dawn"
+    "spring": "Spring",
+    "summer": "Summer",
+    "autumn": "Autumn",
+    "winter": "Winter"
   },
   "cameraPresets": {
     "camp": "Camp",

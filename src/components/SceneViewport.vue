@@ -10,7 +10,7 @@ import {
   type NodeChapterId,
 } from '../data/portfolio';
 import { useI18n } from '../i18n';
-import { PortfolioScene, type ProjectedNodeLabel } from '../three/PortfolioScene';
+import { PortfolioScene } from '../three/PortfolioScene';
 import { soundEngine } from '../audio/soundEngine';
 
 const props = defineProps<{
@@ -34,10 +34,9 @@ const emit = defineEmits<{
 }>();
 
 const { ui, format } = useI18n();
-const { profile, nodes, journeyStops } = usePortfolioData();
+const { profile, journeyStops } = usePortfolioData();
 
 const canvasMountRef = ref<HTMLElement | null>(null);
-const projectedLabels = ref<ProjectedNodeLabel[]>([]);
 const webglUnavailable = ref(false);
 const experienceYears = computeExperienceYears();
 
@@ -51,17 +50,6 @@ const currentStop = computed(
   () =>
     journeyStops.value.find((s) => s.id === props.activeChapter) ??
     journeyStops.value[0]
-);
-
-const localizedProjectedLabels = computed(() =>
-  projectedLabels.value.map((lbl) => {
-    const node = nodes.value.find((n) => n.id === lbl.id);
-    return {
-      ...lbl,
-      label: node?.shortLabel ?? lbl.label,
-      landmarkName: node?.landmarkName ?? lbl.landmarkName,
-    };
-  })
 );
 
 const progressPercent = computed(() =>
@@ -148,35 +136,37 @@ onMounted(() => {
 
   if (!canvasMountRef.value) return;
   try {
-    sceneInstance = new PortfolioScene(canvasMountRef.value, {
-      onNodeHover: (id) => {
-        if (id) soundEngine.playHover();
+    sceneInstance = new PortfolioScene(
+      canvasMountRef.value,
+      {
+        onNodeHover: (id) => {
+          if (id) soundEngine.playHover();
+        },
+        onNodeSelect: (id: NodeChapterId) => {
+          emit('select-chapter', id);
+        },
+        onCorePulse: () => {
+          soundEngine.playSelect(392.0);
+        },
+        onFloorRipple: () => {
+          soundEngine.playHover();
+        },
+        onLabelsUpdate: () => {},
+        onScrollSync: (progress, activeChapter) => {
+          emit('scroll-sync', progress, activeChapter);
+        },
+        onUserInteract: () => {
+          emit('user-interact');
+        },
+        onContextLost: () => {
+          webglUnavailable.value = true;
+        },
+        onContextRestored: () => {
+          webglUnavailable.value = false;
+        },
       },
-      onNodeSelect: (id: NodeChapterId) => {
-        emit('select-chapter', id);
-      },
-      onCorePulse: () => {
-        soundEngine.playSelect(392.0);
-      },
-      onFloorRipple: () => {
-        soundEngine.playHover();
-      },
-      onLabelsUpdate: (labels) => {
-        projectedLabels.value = labels;
-      },
-      onScrollSync: (progress, activeChapter) => {
-        emit('scroll-sync', progress, activeChapter);
-      },
-      onUserInteract: () => {
-        emit('user-interact');
-      },
-      onContextLost: () => {
-        webglUnavailable.value = true;
-      },
-      onContextRestored: () => {
-        webglUnavailable.value = false;
-      },
-    });
+      props.finish
+    );
   } catch {
     webglUnavailable.value = true;
   }
@@ -242,38 +232,6 @@ watch(
           {{ ui.viewport.webglFallback }}
         </p>
       </div>
-    </div>
-
-    <!-- Spatial Focal Landmark Callout -->
-    <div
-      v-if="!webglUnavailable && !hudHidden"
-      class="pointer-events-none absolute inset-0 z-10 overflow-hidden"
-    >
-      <button
-        v-for="item in localizedProjectedLabels"
-        :key="item.id"
-        type="button"
-        class="pointer-events-auto absolute top-0 left-0 flex items-center gap-2 px-3 py-1 rounded-md border text-xs transition-opacity duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
-        :class="[
-          item.isActive
-            ? 'bg-[#120E0B]/95 border-[#D6AE66]/85 text-[#F2D59B] shadow-lg'
-            : item.isHovered
-              ? 'bg-[#120E0B]/94 border-[#C8A464]/55 text-[#F5EFE4]'
-              : 'bg-[#120E0B]/82 border-[#C8A464]/25 text-[#D8CFC2] hover:border-[#C8A464]/55 hover:text-[#F5EFE4]',
-          item.visible ? 'opacity-100' : 'opacity-0 pointer-events-none',
-        ]"
-        :style="{
-          transform: `translate3d(${item.x}px, ${item.y}px, 0) translate(-50%, -50%)`,
-        }"
-        @click="emit('select-chapter', item.id)"
-      >
-        <span class="font-mono-tabular text-[11px] text-[#D6AE66]">{{
-          item.index
-        }}</span>
-        <span class="font-display font-medium tracking-wide">{{
-          item.label
-        }}</span>
-      </button>
     </div>
 
     <!-- Live Fil d'Ariane (Top-Left Spatial Breadcrumb) -->

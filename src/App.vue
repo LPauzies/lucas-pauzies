@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   JOURNEY_STOPS,
+  getCurrentSeason,
   getStopProgress,
   type CameraPresetId,
   type ChapterId,
@@ -19,10 +20,10 @@ const activeChapter = ref<ChapterId>('overview');
 const scrollTarget = ref(0);
 const scrollCurrent = ref(0);
 const exploded = ref(0.3);
-const finish = ref<FinishId>('coast-dusk');
+const finish: FinishId = getCurrentSeason();
 const cameraPreset = ref<CameraPresetId>('camp');
 const cameraTrigger = ref(0);
-const audioEnabled = ref(false);
+const audioEnabled = ref(true);
 const hudHidden = ref(false);
 const contactOpen = ref(false);
 const tourActive = ref(false);
@@ -84,11 +85,6 @@ function stepChapter(dir: -1 | 1) {
   const nextIndex =
     (currentIndex + dir + JOURNEY_STOPS.length) % JOURNEY_STOPS.length;
   selectChapter(JOURNEY_STOPS[nextIndex].id);
-}
-
-function selectFinish(id: FinishId) {
-  finish.value = id;
-  soundEngine.playSelect(493.88);
 }
 
 function selectCamera(presetId: CameraPresetId) {
@@ -166,6 +162,7 @@ function handleKeyDown(event: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyDown);
+  soundEngine.initSeasonAudio(finish);
 });
 
 onBeforeUnmount(() => {
@@ -211,14 +208,12 @@ onBeforeUnmount(() => {
       :active-chapter="activeChapter"
       :scroll-progress="scrollCurrent"
       :exploded="exploded"
-      :finish="finish"
       :camera-preset="cameraPreset"
       :audio-enabled="audioEnabled"
       :hud-hidden="hudHidden"
       @select-chapter="selectChapter"
       @step-chapter="stepChapter"
       @update:exploded="exploded = $event"
-      @select-finish="selectFinish"
       @select-camera="selectCamera"
       @toggle-audio="toggleAudio"
       @toggle-hud="hudHidden = !hudHidden"

@@ -91,6 +91,9 @@ export class PortfolioScene {
   private targetFogColor: THREE.Color;
   private targetKeyColor: THREE.Color;
   private targetHemiSky: THREE.Color;
+  private targetHemiGround: THREE.Color;
+  private targetKeyIntensity: number;
+  private targetHemiIntensity: number;
 
   private landmarkRaycaster: THREE.Raycaster;
   private worldRaycaster: THREE.Raycaster;
@@ -124,7 +127,11 @@ export class PortfolioScene {
   private lastLabelPushTime = 0;
   private lastRaycastTime = 0;
 
-  constructor(container: HTMLElement, callbacks: SceneCallbacks) {
+  constructor(
+    container: HTMLElement,
+    callbacks: SceneCallbacks,
+    initialFinishId?: FinishId
+  ) {
     this.container = container;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareGl();
@@ -132,7 +139,8 @@ export class PortfolioScene {
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    const initialFinish = FINISHES[0];
+    const initialFinish =
+      FINISHES.find((f) => f.id === initialFinishId) ?? FINISHES[0];
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -140,7 +148,7 @@ export class PortfolioScene {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.28;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
@@ -155,13 +163,14 @@ export class PortfolioScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(initialFinish.backgroundHex);
-    this.fog = new THREE.FogExp2(initialFinish.fogHex, 0.0064);
+    this.fog = new THREE.FogExp2(initialFinish.fogHex, 0.0056);
     this.scene.fog = this.fog;
 
-    // Studio IBL environment map so brushed gold, Damascus steel & Astral Prism shine realistically
+    // Studio IBL environment map kept subtle (0.42) so matte stone & foliage retain rich shadow depth
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRenderTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.42;
     pmremGenerator.dispose();
 
     this.camera = new THREE.PerspectiveCamera(
@@ -172,22 +181,25 @@ export class PortfolioScene {
     );
     this.camera.layers.enable(0);
 
-    // Balanced 3-point Heroic Fantasy lighting rig (warm golden sunset key + sky/moss hemi + cool rim)
+    // Balanced 3-point Cinematic Fantasy lighting rig with genuine shadow contrast
     this.hemiLight = new THREE.HemisphereLight(
       initialFinish.hemiSkyHex,
-      0x34462c,
-      1.38
+      initialFinish.hemiGroundHex,
+      initialFinish.hemiIntensity
     );
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(initialFinish.sunLightHex, 2.65);
-    this.keyLight.position.set(-28, 34, -22);
+    this.keyLight = new THREE.DirectionalLight(
+      initialFinish.sunLightHex,
+      initialFinish.sunIntensity
+    );
+    this.keyLight.position.set(-28, 30, -22);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.width = 2048;
     this.keyLight.shadow.mapSize.height = 2048;
     this.keyLight.shadow.camera.near = 2;
     this.keyLight.shadow.camera.far = 110;
-    const d = 32;
+    const d = 36;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
@@ -197,20 +209,23 @@ export class PortfolioScene {
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    this.rimLight = new THREE.DirectionalLight(0x9ac4f4, 1.05);
-    this.rimLight.position.set(24, 20, -60);
+    this.rimLight = new THREE.DirectionalLight(0x88b4e4, 0.72);
+    this.rimLight.position.set(24, 18, -60);
     this.scene.add(this.rimLight);
 
     this.targetFogColor = new THREE.Color(initialFinish.fogHex);
     this.targetKeyColor = new THREE.Color(initialFinish.sunLightHex);
     this.targetHemiSky = new THREE.Color(initialFinish.hemiSkyHex);
+    this.targetHemiGround = new THREE.Color(initialFinish.hemiGroundHex);
+    this.targetKeyIntensity = initialFinish.sunIntensity;
+    this.targetHemiIntensity = initialFinish.hemiIntensity;
 
     // Load photorealistic PBR textures + Sobel normal/roughness maps and assemble true 3D valley + landmarks
     this.pbrLibrary = createFantasyPbrLibrary(
       this.renderer.capabilities.getMaxAnisotropy()
     );
     this.valleyWorld = createValleyWorld(this.pbrLibrary, initialFinish);
-    this.landmarksRig = createFantasyLandmarks(this.pbrLibrary);
+    this.landmarksRig = createFantasyLandmarks(this.pbrLibrary, initialFinish);
     this.scene.add(this.valleyWorld.group);
     this.scene.add(this.landmarksRig.group);
 
@@ -409,7 +424,11 @@ export class PortfolioScene {
     this.targetFogColor.setHex(finish.fogHex);
     this.targetKeyColor.setHex(finish.sunLightHex);
     this.targetHemiSky.setHex(finish.hemiSkyHex);
+    this.targetHemiGround.setHex(finish.hemiGroundHex);
+    this.targetKeyIntensity = finish.sunIntensity;
+    this.targetHemiIntensity = finish.hemiIntensity;
     this.valleyWorld.applyFinish(finish);
+    this.landmarksRig.applyFinish(finish);
     this.landmarksRig.triggerPulse();
   }
 
@@ -567,14 +586,25 @@ export class PortfolioScene {
       );
       this.keyLight.target.position.copy(_camTarget);
 
-      // Smoothly transition atmosphere fog & lighting palette
-      const atmLerp = 1 - Math.exp(-3.4 * delta);
+      // Smoothly transition seasonal atmosphere fog & cinematic lighting rig
+      const atmLerp = 1 - Math.exp(-3.2 * delta);
       this.fog.color.lerp(this.targetFogColor, atmLerp);
       if (this.scene.background instanceof THREE.Color) {
         this.scene.background.lerp(this.targetFogColor, atmLerp);
       }
       this.keyLight.color.lerp(this.targetKeyColor, atmLerp);
+      this.keyLight.intensity = THREE.MathUtils.lerp(
+        this.keyLight.intensity,
+        this.targetKeyIntensity,
+        atmLerp
+      );
       this.hemiLight.color.lerp(this.targetHemiSky, atmLerp);
+      this.hemiLight.groundColor.lerp(this.targetHemiGround, atmLerp);
+      this.hemiLight.intensity = THREE.MathUtils.lerp(
+        this.hemiLight.intensity,
+        this.targetHemiIntensity,
+        atmLerp
+      );
 
       // Update living 3D valley world + all 7 animated landmarks
       this.valleyWorld.update({

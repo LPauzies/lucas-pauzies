@@ -13,7 +13,6 @@ import {
   usePortfolioData,
   type CameraPresetId,
   type ChapterId,
-  type FinishId,
 } from '../data/portfolio';
 import { useI18n } from '../i18n';
 
@@ -21,7 +20,6 @@ const props = defineProps<{
   activeChapter: ChapterId;
   scrollProgress: number;
   exploded: number;
-  finish: FinishId;
   cameraPreset: CameraPresetId;
   audioEnabled: boolean;
   hudHidden: boolean;
@@ -31,14 +29,13 @@ const emit = defineEmits<{
   (e: 'select-chapter', id: ChapterId): void;
   (e: 'step-chapter', dir: -1 | 1): void;
   (e: 'update:exploded', value: number): void;
-  (e: 'select-finish', id: FinishId): void;
   (e: 'select-camera', id: CameraPresetId): void;
   (e: 'toggle-audio'): void;
   (e: 'toggle-hud'): void;
 }>();
 
-const { ui, format } = useI18n();
-const { journeyStops, finishes, cameraPresets } = usePortfolioData();
+const { ui } = useI18n();
+const { journeyStops, cameraPresets } = usePortfolioData();
 
 function onSliderInput(event: Event) {
   const target = event.target as HTMLInputElement;
@@ -183,36 +180,6 @@ function isPassed(stopProgress: number): boolean {
             {{ Math.round(exploded * 100) }}%
           </span>
         </label>
-
-        <!-- Atmospheres -->
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="hidden lg:inline text-[#A59887] whitespace-nowrap">{{
-            ui.dock.atmosphereLabel
-          }}</span>
-          <div class="flex items-center gap-1.5">
-            <button
-              v-for="item in finishes"
-              :key="item.id"
-              type="button"
-              :title="item.label"
-              :aria-label="format(ui.dock.atmosphereAria, { label: item.label })"
-              class="w-6 h-6 rounded-full p-0.5 border transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
-              :class="
-                finish === item.id
-                  ? 'border-[#D6AE66] scale-110'
-                  : 'border-[#C8A464]/30 hover:border-[#E5C483]'
-              "
-              @click="emit('select-finish', item.id)"
-            >
-              <span
-                class="block w-full h-full rounded-full"
-                :style="{
-                  background: `linear-gradient(135deg, ${item.swatchPrimary} 48%, ${item.swatchAccent} 52%)`,
-                }"
-              />
-            </button>
-          </div>
-        </div>
 
         <!-- Camera Presets -->
         <div class="flex items-center gap-1 shrink-0">
