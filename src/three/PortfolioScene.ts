@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   FINISHES,
+  JOURNEY_STOPS,
+  PORTFOLIO_NODES,
   getChapterAtProgress,
   type CameraPresetId,
   type ChapterId,
@@ -8,12 +11,24 @@ import {
   type FinishId,
   type NodeChapterId,
 } from '../data/portfolio';
+import { createFantasyPbrLibrary, type FantasyPbrLibrary } from './pbrAssets';
+import { createValleyWorld, type ValleyWorldRig } from './valleyWorld';
 import {
-  createCinematicStage,
-  getPresetScrollProgress,
-  type CinematicStageRig,
-  type ProjectedNodeLabel,
-} from './cinematicStage';
+  createFantasyLandmarks,
+  type FantasyLandmarksRig,
+} from './fantasyLandmarks';
+
+export interface ProjectedNodeLabel {
+  id: NodeChapterId;
+  index: string;
+  label: string;
+  landmarkName: string;
+  x: number;
+  y: number;
+  visible: boolean;
+  isActive: boolean;
+  isHovered: boolean;
+}
 
 export interface SceneCallbacks {
   onNodeHover: (id: NodeChapterId | null) => void;
@@ -42,6 +57,14 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+// Reusable math scratch vectors (zero GC allocations in animation loop)
+const _camPos = new THREE.Vector3();
+const _camTarget = new THREE.Vector3();
+const _orbitOffset = new THREE.Vector3();
+const _spherical = new THREE.Spherical();
+const _projVec = new THREE.Vector3();
+const _rayNdc = new THREE.Vector2();
+
 export class PortfolioScene {
   private container: HTMLElement;
   private callbacks: SceneCallbacks;
@@ -52,7 +75,25 @@ export class PortfolioScene {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private clock: THREE.Clock;
-  private stageRig: CinematicStageRig;
+  private envRenderTarget: THREE.WebGLRenderTarget;
+
+  private pbrLibrary: FantasyPbrLibrary;
+  private valleyWorld: ValleyWorldRig;
+  private landmarksRig: FantasyLandmarksRig;
+
+  private posCurve: THREE.CatmullRomCurve3;
+  private lookCurve: THREE.CatmullRomCurve3;
+
+  private fog: THREE.FogExp2;
+  private keyLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
+  private hemiLight: THREE.HemisphereLight;
+  private targetFogColor: THREE.Color;
+  private targetKeyColor: THREE.Color;
+  private targetHemiSky: THREE.Color;
+
+  private landmarkRaycaster: THREE.Raycaster;
+  private worldRaycaster: THREE.Raycaster;
 
   private frameId = 0;
   private isDisposed = false;
@@ -62,8 +103,8 @@ export class PortfolioScene {
   private lastReportedChapter: ChapterId = 'overview';
 
   private magicIntensityTarget = 0.3;
-  private zoomBiasTarget = 0;
-  private zoomBiasCurrent = 0;
+  private orbitRadiusBiasTarget = 0;
+  private orbitRadiusBiasCurrent = 0;
 
   private activeNodeId: NodeChapterId | null = null;
   private hoveredNodeId: NodeChapterId | null = null;
@@ -71,14 +112,17 @@ export class PortfolioScene {
   private pointerX = 0;
   private pointerY = 0;
   private isDragging = false;
-  private dragOffsetX = 0;
-  private dragOffsetY = 0;
-  private dragOriginX = 0;
-  private dragOriginY = 0;
-  private dragStartOffsetX = 0;
-  private dragStartOffsetY = 0;
+  private orbitYawTarget = 0;
+  private orbitPitchTarget = 0;
+  private orbitYawCurrent = 0;
+  private orbitPitchCurrent = 0;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragStartYaw = 0;
+  private dragStartPitch = 0;
   private pointerDownPos = { x: 0, y: 0 };
   private lastLabelPushTime = 0;
+  private lastRaycastTime = 0;
 
   constructor(container: HTMLElement, callbacks: SceneCallbacks) {
     this.container = container;
@@ -95,10 +139,14 @@ export class PortfolioScene {
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.28;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     this.renderer.setSize(width, height);
@@ -107,18 +155,92 @@ export class PortfolioScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(initialFinish.backgroundHex);
+    this.fog = new THREE.FogExp2(initialFinish.fogHex, 0.0064);
+    this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(46, width / Math.max(1, height), 0.1, 40);
-    this.camera.position.set(0, 0, 4.5);
+    // Studio IBL environment map so brushed gold, Damascus steel & Astral Prism shine realistically
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.envRenderTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRenderTarget.texture;
+    pmremGenerator.dispose();
 
-    this.stageRig = createCinematicStage(
-      initialFinish,
+    this.camera = new THREE.PerspectiveCamera(
+      48,
+      width / Math.max(1, height),
+      0.2,
+      360
+    );
+    this.camera.layers.enable(0);
+
+    // Balanced 3-point Heroic Fantasy lighting rig (warm golden sunset key + sky/moss hemi + cool rim)
+    this.hemiLight = new THREE.HemisphereLight(
+      initialFinish.hemiSkyHex,
+      0x34462c,
+      1.38
+    );
+    this.scene.add(this.hemiLight);
+
+    this.keyLight = new THREE.DirectionalLight(initialFinish.sunLightHex, 2.65);
+    this.keyLight.position.set(-28, 34, -22);
+    this.keyLight.castShadow = !this.isSoftwareGl;
+    this.keyLight.shadow.mapSize.width = 2048;
+    this.keyLight.shadow.mapSize.height = 2048;
+    this.keyLight.shadow.camera.near = 2;
+    this.keyLight.shadow.camera.far = 110;
+    const d = 32;
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.normalBias = 0.03;
+    this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
+
+    this.rimLight = new THREE.DirectionalLight(0x9ac4f4, 1.05);
+    this.rimLight.position.set(24, 20, -60);
+    this.scene.add(this.rimLight);
+
+    this.targetFogColor = new THREE.Color(initialFinish.fogHex);
+    this.targetKeyColor = new THREE.Color(initialFinish.sunLightHex);
+    this.targetHemiSky = new THREE.Color(initialFinish.hemiSkyHex);
+
+    // Load photorealistic PBR textures + Sobel normal/roughness maps and assemble true 3D valley + landmarks
+    this.pbrLibrary = createFantasyPbrLibrary(
       this.renderer.capabilities.getMaxAnisotropy()
     );
-    this.scene.add(this.stageRig.group);
+    this.valleyWorld = createValleyWorld(this.pbrLibrary, initialFinish);
+    this.landmarksRig = createFantasyLandmarks(this.pbrLibrary);
+    this.scene.add(this.valleyWorld.group);
+    this.scene.add(this.landmarksRig.group);
+
+    // Build smooth 3D camera flight splines through all 8 Baldur's Gate chapter stops
+    this.posCurve = new THREE.CatmullRomCurve3(
+      this.landmarksRig.cameraKeyframes.map((k) => k.position.clone()),
+      false,
+      'centripetal',
+      0.5
+    );
+    this.lookCurve = new THREE.CatmullRomCurve3(
+      this.landmarksRig.cameraKeyframes.map((k) => k.lookAt.clone()),
+      false,
+      'centripetal',
+      0.5
+    );
+
+    this.landmarkRaycaster = new THREE.Raycaster();
+    this.landmarkRaycaster.layers.set(1);
+    this.worldRaycaster = new THREE.Raycaster();
+
+    // Place camera at initial overview position before first render
+    this.camera.position.copy(this.landmarksRig.cameraKeyframes[0].position);
+    this.camera.lookAt(this.landmarksRig.cameraKeyframes[0].lookAt);
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
 
     this.clock = new THREE.Clock();
-
     this.bindEvents();
     this.startLoop();
   }
@@ -168,6 +290,19 @@ export class PortfolioScene {
     }
   };
 
+  private raycastLandmark(ndcX: number, ndcY: number): NodeChapterId | null {
+    _rayNdc.set(ndcX, ndcY);
+    this.landmarkRaycaster.setFromCamera(_rayNdc, this.camera);
+    const hits = this.landmarkRaycaster.intersectObjects(
+      this.landmarksRig.hitProxies,
+      false
+    );
+    if (hits.length > 0) {
+      return (hits[0].object.userData.nodeId as NodeChapterId) ?? null;
+    }
+    return null;
+  }
+
   private handlePointerMove = (event: PointerEvent): void => {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const nx = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
@@ -176,22 +311,28 @@ export class PortfolioScene {
     this.pointerY = THREE.MathUtils.clamp(ny, -1, 1);
 
     if (this.isDragging) {
-      const dx = (event.clientX - this.dragOriginX) / Math.max(1, rect.width);
-      const dy = (event.clientY - this.dragOriginY) / Math.max(1, rect.height);
-      this.dragOffsetX = THREE.MathUtils.clamp(this.dragStartOffsetX - dx * 2.2, -1, 1);
-      this.dragOffsetY = THREE.MathUtils.clamp(this.dragStartOffsetY + dy * 2.2, -1, 1);
+      const dx = (event.clientX - this.dragStartX) / Math.max(1, rect.width);
+      const dy = (event.clientY - this.dragStartY) / Math.max(1, rect.height);
+      // True 3D spherical camera orbit around the current landmark!
+      this.orbitYawTarget = THREE.MathUtils.clamp(
+        this.dragStartYaw - dx * 2.2,
+        -1.05,
+        1.05
+      );
+      this.orbitPitchTarget = THREE.MathUtils.clamp(
+        this.dragStartPitch + dy * 0.95,
+        -0.28,
+        0.48
+      );
       this.callbacks.onUserInteract();
       return;
     }
 
-    const aspect = rect.width / Math.max(1, rect.height);
-    const nextHover = this.stageRig.isPointNearHotspot(
-      this.pointerX,
-      this.pointerY,
-      this.scrollCurrent,
-      aspect
-    );
+    const now = performance.now();
+    if (now - this.lastRaycastTime < 36) return;
+    this.lastRaycastTime = now;
 
+    const nextHover = this.raycastLandmark(this.pointerX, this.pointerY);
     if (nextHover !== this.hoveredNodeId) {
       this.hoveredNodeId = nextHover;
       this.renderer.domElement.style.cursor = nextHover ? 'pointer' : 'grab';
@@ -203,10 +344,10 @@ export class PortfolioScene {
     this.pointerDownPos.x = event.clientX;
     this.pointerDownPos.y = event.clientY;
     this.isDragging = true;
-    this.dragOriginX = event.clientX;
-    this.dragOriginY = event.clientY;
-    this.dragStartOffsetX = this.dragOffsetX;
-    this.dragStartOffsetY = this.dragOffsetY;
+    this.dragStartX = event.clientX;
+    this.dragStartY = event.clientY;
+    this.dragStartYaw = this.orbitYawTarget;
+    this.dragStartPitch = this.orbitPitchTarget;
     this.renderer.domElement.style.cursor = 'grabbing';
   };
 
@@ -224,29 +365,13 @@ export class PortfolioScene {
     if (dist > 7) return;
 
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const uvX = THREE.MathUtils.clamp(
-      (event.clientX - rect.left) / Math.max(1, rect.width),
-      0,
-      1
-    );
-    const uvY = THREE.MathUtils.clamp(
-      1 - (event.clientY - rect.top) / Math.max(1, rect.height),
-      0,
-      1
-    );
+    const ndcX = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ndcY = -((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
 
-    // Trigger liquid-gold arcane ripple at exact click location
-    this.stageRig.triggerRipple(uvX, uvY);
-
-    const aspect = rect.width / Math.max(1, rect.height);
-    const hitNode = this.stageRig.isPointNearHotspot(
-      uvX * 2 - 1,
-      uvY * 2 - 1,
-      this.scrollCurrent,
-      aspect
-    );
-
+    // 1. Check 3D monument click
+    const hitNode = this.raycastLandmark(ndcX, ndcY);
     if (hitNode) {
+      this.landmarksRig.triggerPulse();
       if (hitNode === this.activeNodeId) {
         this.callbacks.onCorePulse();
       } else {
@@ -255,12 +380,23 @@ export class PortfolioScene {
       return;
     }
 
+    // 2. Check 3D river / valley click to launch a real 3D golden water shockwave ripple!
+    _rayNdc.set(ndcX, ndcY);
+    this.worldRaycaster.setFromCamera(_rayNdc, this.camera);
+    const waterHits = this.worldRaycaster.intersectObjects(
+      [this.valleyWorld.riverMesh, this.valleyWorld.terrainMesh],
+      false
+    );
+    if (waterHits.length > 0) {
+      this.valleyWorld.triggerWaterRipple(waterHits[0].point);
+      this.landmarksRig.triggerPulse();
+    }
     this.callbacks.onFloorRipple();
   };
 
   public setScrollTarget(progress: number): void {
     this.scrollTarget = THREE.MathUtils.clamp(progress, 0, 1);
-    this.zoomBiasTarget = 0;
+    this.orbitRadiusBiasTarget = 0;
   }
 
   public setExploded(value: number): void {
@@ -270,16 +406,71 @@ export class PortfolioScene {
   public setFinish(finishId: FinishId): void {
     const finish: FinishConfig =
       FINISHES.find((f) => f.id === finishId) ?? FINISHES[0];
-    this.scene.background = new THREE.Color(finish.backgroundHex);
-    this.stageRig.applyFinish(finish);
+    this.targetFogColor.setHex(finish.fogHex);
+    this.targetKeyColor.setHex(finish.sunLightHex);
+    this.targetHemiSky.setHex(finish.hemiSkyHex);
+    this.valleyWorld.applyFinish(finish);
+    this.landmarksRig.triggerPulse();
   }
 
   public focusCameraPreset(presetId: CameraPresetId): void {
-    this.scrollTarget = getPresetScrollProgress(presetId);
-    this.zoomBiasTarget = presetId === 'valley' ? -0.02 : presetId === 'citadel' ? 0.04 : 0;
-    this.dragOffsetX = 0;
-    this.dragOffsetY = 0;
-    this.stageRig.triggerPulse();
+    if (presetId === 'camp') {
+      this.scrollTarget = JOURNEY_STOPS[0].progress;
+      this.orbitRadiusBiasTarget = 0;
+    } else if (presetId === 'valley') {
+      this.scrollTarget = JOURNEY_STOPS[4].progress;
+      this.orbitRadiusBiasTarget = 3.5;
+    } else {
+      this.scrollTarget = JOURNEY_STOPS[7].progress;
+      this.orbitRadiusBiasTarget = -1.5;
+    }
+    this.orbitYawTarget = 0;
+    this.orbitPitchTarget = 0;
+    this.landmarksRig.triggerPulse();
+  }
+
+  private projectLandmarkLabels(width: number, height: number): ProjectedNodeLabel[] {
+    const camPos = this.camera.position;
+    return PORTFOLIO_NODES.map((cfg) => {
+      const rec = this.landmarksRig.landmarks.find((l) => l.id === cfg.id);
+      if (!rec) {
+        return {
+          id: cfg.id,
+          index: cfg.index,
+          label: cfg.shortLabel,
+          landmarkName: cfg.landmarkName,
+          x: -500,
+          y: -500,
+          visible: false,
+          isActive: false,
+          isHovered: false,
+        };
+      }
+
+      const dist = camPos.distanceTo(rec.anchorWorld);
+      _projVec.copy(rec.labelWorld).project(this.camera);
+
+      const inFront = _projVec.z > -1 && _projVec.z < 1;
+      const sx = (_projVec.x * 0.5 + 0.5) * width;
+      const sy = (-_projVec.y * 0.5 + 0.5) * height;
+      const inBounds =
+        sx > 48 && sx < width - 48 && sy > 76 && sy < height - 110;
+
+      // Show callout cleanly for nearby landmarks in front of the 3D camera
+      const visible = inFront && inBounds && dist < 44;
+
+      return {
+        id: cfg.id,
+        index: cfg.index,
+        label: cfg.shortLabel,
+        landmarkName: cfg.landmarkName,
+        x: sx,
+        y: sy,
+        visible,
+        isActive: cfg.id === this.activeNodeId,
+        isHovered: cfg.id === this.hoveredNodeId,
+      };
+    });
   }
 
   private afterDraw(cb: () => void): void {
@@ -315,22 +506,24 @@ export class PortfolioScene {
       this.scrollCurrent = THREE.MathUtils.damp(
         this.scrollCurrent,
         this.scrollTarget,
-        this.reducedMotion ? 16 : 4.6,
+        this.reducedMotion ? 16 : 4.2,
         delta
       );
 
-      this.zoomBiasCurrent = THREE.MathUtils.damp(
-        this.zoomBiasCurrent,
-        this.zoomBiasTarget,
-        4.2,
+      this.orbitRadiusBiasCurrent = THREE.MathUtils.damp(
+        this.orbitRadiusBiasCurrent,
+        this.orbitRadiusBiasTarget,
+        4.0,
         delta
       );
 
-      // Slowly relax drag look-around back toward natural center when released
+      // Slowly relax manual 3D orbit back toward scenic composition only slightly when idle
       if (!this.isDragging) {
-        this.dragOffsetX = THREE.MathUtils.damp(this.dragOffsetX, 0, 1.4, delta);
-        this.dragOffsetY = THREE.MathUtils.damp(this.dragOffsetY, 0, 1.4, delta);
+        this.orbitYawTarget = THREE.MathUtils.damp(this.orbitYawTarget, 0, 0.35, delta);
+        this.orbitPitchTarget = THREE.MathUtils.damp(this.orbitPitchTarget, 0, 0.35, delta);
       }
+      this.orbitYawCurrent = THREE.MathUtils.damp(this.orbitYawCurrent, this.orbitYawTarget, 6.0, delta);
+      this.orbitPitchCurrent = THREE.MathUtils.damp(this.orbitPitchCurrent, this.orbitPitchTarget, 6.0, delta);
 
       const targetChapter = getChapterAtProgress(this.scrollTarget);
       this.activeNodeId = targetChapter === 'overview' ? null : targetChapter;
@@ -343,30 +536,61 @@ export class PortfolioScene {
         this.callbacks.onScrollSync(this.scrollCurrent, targetChapter);
       }
 
-      // Subtle true 3D camera shift for genuine foreground mist/god-ray/particle depth parallax
+      // Smoothly sample real 3D camera flight spline + apply spherical 3D orbit-drag & gentle hover parallax!
+      const u = THREE.MathUtils.clamp(this.scrollCurrent, 0, 1);
+      this.posCurve.getPoint(u, _camPos);
+      this.lookCurve.getPoint(u, _camTarget);
+
+      _orbitOffset.copy(_camPos).sub(_camTarget);
+      _spherical.setFromVector3(_orbitOffset);
+      _spherical.radius = Math.max(5.5, _spherical.radius + this.orbitRadiusBiasCurrent);
+      _spherical.theta += this.orbitYawCurrent + (this.reducedMotion ? 0 : -this.pointerX * 0.08);
+      _spherical.phi = THREE.MathUtils.clamp(
+        _spherical.phi - this.orbitPitchCurrent + (this.reducedMotion ? 0 : this.pointerY * 0.045),
+        0.48,
+        1.48
+      );
+      _orbitOffset.setFromSpherical(_spherical);
+
+      this.camera.position.copy(_camTarget).add(_orbitOffset);
+      // Gentle living breathing float on camera
       if (!this.reducedMotion) {
-        const camX = (this.pointerX * 0.28 + this.dragOffsetX * 0.48);
-        const camY = (this.pointerY * 0.18 + this.dragOffsetY * 0.34);
-        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, camX, 5.2, delta);
-        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, camY, 5.2, delta);
-        this.camera.lookAt(0, 0, -2.5);
+        this.camera.position.y += Math.sin(elapsed * 0.75) * 0.09;
       }
+      this.camera.lookAt(_camTarget);
 
-      const width = this.container.clientWidth || window.innerWidth;
-      const height = this.container.clientHeight || window.innerHeight;
-      const aspect = width / Math.max(1, height);
+      // Keep directional key light shadow frustum centered around active valley camera
+      this.keyLight.position.set(
+        _camTarget.x - 24,
+        _camTarget.y + 32,
+        _camTarget.z - 18
+      );
+      this.keyLight.target.position.copy(_camTarget);
 
-      this.stageRig.update({
+      // Smoothly transition atmosphere fog & lighting palette
+      const atmLerp = 1 - Math.exp(-3.4 * delta);
+      this.fog.color.lerp(this.targetFogColor, atmLerp);
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.lerp(this.targetFogColor, atmLerp);
+      }
+      this.keyLight.color.lerp(this.targetKeyColor, atmLerp);
+      this.hemiLight.color.lerp(this.targetHemiSky, atmLerp);
+
+      // Update living 3D valley world + all 7 animated landmarks
+      this.valleyWorld.update({
         elapsed,
         delta,
-        scrollProgress: this.scrollCurrent,
-        pointerX: this.pointerX,
-        pointerY: this.pointerY,
-        dragX: this.dragOffsetX,
-        dragY: this.dragOffsetY,
-        zoomBias: this.zoomBiasCurrent,
+        cameraPos: this.camera.position,
         magicIntensity: this.magicIntensityTarget,
-        viewportAspect: aspect,
+        reducedMotion: this.reducedMotion,
+      });
+
+      this.landmarksRig.update({
+        elapsed,
+        delta,
+        hoveredId: this.hoveredNodeId,
+        activeId: this.activeNodeId,
+        magicIntensity: this.magicIntensityTarget,
         reducedMotion: this.reducedMotion,
       });
 
@@ -375,15 +599,9 @@ export class PortfolioScene {
       const now = performance.now();
       if (now - this.lastLabelPushTime > 32) {
         this.lastLabelPushTime = now;
-        const projected = this.stageRig.projectLabels(
-          this.scrollCurrent,
-          width,
-          height,
-          this.pointerX,
-          this.pointerY,
-          this.activeNodeId,
-          this.hoveredNodeId
-        );
+        const width = this.container.clientWidth || window.innerWidth;
+        const height = this.container.clientHeight || window.innerHeight;
+        const projected = this.projectLandmarkLabels(width, height);
         this.callbacks.onLabelsUpdate(projected);
       }
 
@@ -411,7 +629,10 @@ export class PortfolioScene {
     el.removeEventListener('webglcontextlost', this.handleContextLost);
     el.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
-    this.stageRig.dispose();
+    this.landmarksRig.dispose();
+    this.valleyWorld.dispose();
+    this.pbrLibrary.dispose();
+    this.envRenderTarget.dispose();
     this.renderer.dispose();
 
     if (el.parentElement === this.container) {

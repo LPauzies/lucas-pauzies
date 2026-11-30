@@ -10,8 +10,7 @@ import {
   type NodeChapterId,
 } from '../data/portfolio';
 import { useI18n } from '../i18n';
-import { PortfolioScene } from '../three/PortfolioScene';
-import type { ProjectedNodeLabel } from '../three/cinematicStage';
+import { PortfolioScene, type ProjectedNodeLabel } from '../three/PortfolioScene';
 import { soundEngine } from '../audio/soundEngine';
 
 const props = defineProps<{
