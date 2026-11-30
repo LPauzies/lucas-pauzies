@@ -18,9 +18,9 @@ import ContactModal from './components/ContactModal.vue';
 const activeChapter = ref<ChapterId>('overview');
 const scrollTarget = ref(0);
 const scrollCurrent = ref(0);
-const exploded = ref(0);
-const finish = ref<FinishId>('obsidian-amber');
-const cameraPreset = ref<CameraPresetId>('orbit');
+const exploded = ref(0.3);
+const finish = ref<FinishId>('coast-dusk');
+const cameraPreset = ref<CameraPresetId>('camp');
 const cameraTrigger = ref(0);
 const audioEnabled = ref(false);
 const hudHidden = ref(false);
@@ -176,7 +176,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative w-screen h-screen overflow-hidden bg-[#07090F] text-[#F4F6FA]">
+  <div class="relative w-screen h-screen overflow-hidden bg-[#0C0A08] text-[#F5EFE4]">
     <TopBar
       :active-chapter="activeChapter"
       @select-chapter="selectChapter"

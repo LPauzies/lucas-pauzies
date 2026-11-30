@@ -10,13 +10,12 @@ import {
   VolumeX,
 } from 'lucide-vue-next';
 import {
-  CAMERA_PRESETS,
-  FINISHES,
-  JOURNEY_STOPS,
+  usePortfolioData,
   type CameraPresetId,
   type ChapterId,
   type FinishId,
 } from '../data/portfolio';
+import { useI18n } from '../i18n';
 
 const props = defineProps<{
   activeChapter: ChapterId;
@@ -38,6 +37,9 @@ const emit = defineEmits<{
   (e: 'toggle-hud'): void;
 }>();
 
+const { ui, format } = useI18n();
+const { journeyStops, finishes, cameraPresets } = usePortfolioData();
+
 function onSliderInput(event: Event) {
   const target = event.target as HTMLInputElement;
   emit('update:exploded', Number(target.value));
@@ -55,21 +57,19 @@ function isPassed(stopProgress: number): boolean {
     <!-- Collapsible Zen Mode Toggle Tab -->
     <button
       type="button"
-      class="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0B0E17]/94 border border-white/12 text-[11px] font-medium text-slate-300 hover:text-white hover:border-white/25 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+      class="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#120E0B]/95 border border-[#C8A464]/28 text-[11px] font-medium text-[#D8CFC2] hover:text-[#F5EFE4] hover:border-[#D6AE66]/55 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
       :aria-expanded="!hudHidden"
-      aria-label="Afficher ou masquer la barre de contrôle 3D (touche H)"
+      :aria-label="ui.dock.toggleControlsAria"
       @click="emit('toggle-hud')"
     >
-      <ChevronUp v-if="hudHidden" class="w-3.5 h-3.5 text-amber-400" />
-      <ChevronDown v-else class="w-3.5 h-3.5 text-slate-400" />
-      <span>{{
-        hudHidden ? 'Afficher les contrôles (H)' : 'Masquer les contrôles (H)'
-      }}</span>
+      <ChevronUp v-if="hudHidden" class="w-3.5 h-3.5 text-[#D6AE66]" />
+      <ChevronDown v-else class="w-3.5 h-3.5 text-[#A59887]" />
+      <span>{{ hudHidden ? ui.dock.showControls : ui.dock.hideControls }}</span>
     </button>
 
-    <!-- Unified Bottom Control Dock (Zero backdrop-filter over WebGL) -->
+    <!-- Unified Bottom Control Dock -->
     <div
-      class="pointer-events-auto w-full rounded-2xl bg-[#0B0E17]/95 border border-white/12 shadow-2xl transition-all duration-200 overflow-hidden"
+      class="pointer-events-auto w-full rounded-xl bg-[#120E0B]/95 border border-[#C8A464]/28 shadow-2xl transition-all duration-200 overflow-hidden"
       :class="
         hudHidden
           ? 'translate-y-[120%] opacity-0 pointer-events-none max-h-0 border-transparent'
@@ -77,58 +77,54 @@ function isPassed(stopProgress: number): boolean {
       "
     >
       <!-- Row 1: Interactive Fil d'Ariane Timeline with Live Scroll Progress Track -->
-      <div class="px-4 pt-3 pb-2.5 border-b border-white/8">
+      <div class="px-4 pt-3 pb-2.5 border-b border-[#C8A464]/16">
         <div class="flex items-center justify-between gap-3">
           <div class="relative flex-1 overflow-x-auto pb-0.5">
-            <!-- Continuous Background Rail + Live Luminous Fill -->
             <div
-              class="hidden md:block absolute left-4 right-4 top-[11px] h-[2px] bg-white/10 rounded-full pointer-events-none"
+              class="hidden md:block absolute left-4 right-4 top-[11px] h-[2px] bg-[#C8A464]/18 rounded-full pointer-events-none"
               aria-hidden="true"
             >
               <div
-                class="h-full bg-amber-400 rounded-full origin-left"
+                class="h-full bg-[#D6AE66] rounded-full origin-left"
                 :style="{
                   transform: `scaleX(${Math.min(1, Math.max(0, scrollProgress))})`,
                 }"
               />
             </div>
 
-            <!-- Breadcrumb Milestones -->
             <ol
               class="relative flex items-center justify-between gap-1.5 min-w-[620px]"
-              aria-label="Fil d'Ariane interactif des chapitres"
+              :aria-label="ui.dock.timelineAria"
             >
               <li
-                v-for="stop in JOURNEY_STOPS"
+                v-for="stop in journeyStops"
                 :key="stop.id"
                 class="flex flex-col items-center"
               >
                 <button
                   type="button"
-                  class="group flex flex-col items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  class="group flex flex-col items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
                   :aria-current="activeChapter === stop.id ? 'step' : undefined"
                   @click="emit('select-chapter', stop.id)"
                 >
-                  <!-- Milestone Marker -->
                   <span
                     class="w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center transition-transform duration-150"
                     :class="
                       activeChapter === stop.id
-                        ? 'bg-amber-400 border-amber-200 scale-125'
+                        ? 'bg-[#D6AE66] border-[#F7DFB0] scale-125'
                         : isPassed(stop.progress)
-                          ? 'bg-[#0B0E17] border-amber-400'
-                          : 'bg-[#0B0E17] border-slate-600 group-hover:border-slate-300'
+                          ? 'bg-[#120E0B] border-[#D6AE66]'
+                          : 'bg-[#120E0B] border-[#665949] group-hover:border-[#BFA98A]'
                     "
                   />
-                  <!-- Milestone Label -->
                   <span
                     class="text-[11px] font-medium transition-colors"
                     :class="
                       activeChapter === stop.id
-                        ? 'text-amber-300 font-semibold'
+                        ? 'text-[#F2D59B] font-semibold'
                         : isPassed(stop.progress)
-                          ? 'text-slate-200 group-hover:text-white'
-                          : 'text-slate-500 group-hover:text-slate-200'
+                          ? 'text-[#DFD5C6] group-hover:text-[#F5EFE4]'
+                          : 'text-[#8E8170] group-hover:text-[#DFD5C6]'
                     "
                   >
                     {{ stop.label }}
@@ -140,20 +136,20 @@ function isPassed(stopProgress: number): boolean {
 
           <!-- Prev / Next Quick Stepper -->
           <div
-            class="hidden sm:flex items-center gap-1 shrink-0 pl-2.5 border-l border-white/8"
+            class="hidden sm:flex items-center gap-1 shrink-0 pl-2.5 border-l border-[#C8A464]/16"
           >
             <button
               type="button"
-              aria-label="Étape précédente"
-              class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/8 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              :aria-label="ui.dock.prevStepAria"
+              class="p-1.5 rounded-md text-[#B5A998] hover:text-[#F5EFE4] hover:bg-[#C8A464]/12 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
               @click="emit('step-chapter', -1)"
             >
               <ChevronLeft class="w-4 h-4" />
             </button>
             <button
               type="button"
-              aria-label="Étape suivante"
-              class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/8 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              :aria-label="ui.dock.nextStepAria"
+              class="p-1.5 rounded-md text-[#B5A998] hover:text-[#F5EFE4] hover:bg-[#C8A464]/12 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
               @click="emit('step-chapter', 1)"
             >
               <ChevronRight class="w-4 h-4" />
@@ -162,16 +158,15 @@ function isPassed(stopProgress: number): boolean {
         </div>
       </div>
 
-      <!-- Row 2: Spatial 3D Controls (Exploded Slider | Finishes | Camera | Audio) -->
+      <!-- Row 2: Spatial Controls (Intensity | Atmosphere | Camera | Audio) -->
       <div
         class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-2.5 text-xs"
       >
-        <!-- Exploded Architecture Slider -->
-        <label class="flex items-center gap-2.5 min-w-[180px] flex-1 max-w-[240px]">
-          <Layers class="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span class="text-slate-300 font-medium whitespace-nowrap shrink-0"
-            >Vue éclatée</span
-          >
+        <label class="flex items-center gap-2.5 min-w-[175px] flex-1 max-w-[235px]">
+          <Layers class="w-3.5 h-3.5 text-[#D6AE66] shrink-0" />
+          <span class="text-[#D8CFC2] font-medium whitespace-nowrap shrink-0">{{
+            ui.dock.intensityLabel
+          }}</span>
           <input
             type="range"
             min="0"
@@ -179,33 +174,33 @@ function isPassed(stopProgress: number): boolean {
             step="0.01"
             :value="exploded"
             class="spatial-slider flex-1"
-            aria-label="Niveau de vue éclatée du cœur 3D"
+            :aria-label="ui.dock.intensityAria"
             @input="onSliderInput"
           />
           <span
-            class="font-mono-tabular text-[11px] text-slate-400 w-8 text-right shrink-0"
+            class="font-mono-tabular text-[11px] text-[#A59887] w-8 text-right shrink-0"
           >
             {{ Math.round(exploded * 100) }}%
           </span>
         </label>
 
-        <!-- Material Finishes -->
+        <!-- Atmospheres -->
         <div class="flex items-center gap-2 shrink-0">
-          <span class="hidden lg:inline text-slate-400 whitespace-nowrap"
-            >Finition</span
-          >
+          <span class="hidden lg:inline text-[#A59887] whitespace-nowrap">{{
+            ui.dock.atmosphereLabel
+          }}</span>
           <div class="flex items-center gap-1.5">
             <button
-              v-for="item in FINISHES"
+              v-for="item in finishes"
               :key="item.id"
               type="button"
               :title="item.label"
-              :aria-label="`Finition ${item.label}`"
-              class="w-6 h-6 rounded-full p-0.5 border transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              :aria-label="format(ui.dock.atmosphereAria, { label: item.label })"
+              class="w-6 h-6 rounded-full p-0.5 border transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
               :class="
                 finish === item.id
-                  ? 'border-amber-400 scale-110'
-                  : 'border-white/20 hover:border-white/50'
+                  ? 'border-[#D6AE66] scale-110'
+                  : 'border-[#C8A464]/30 hover:border-[#E5C483]'
               "
               @click="emit('select-finish', item.id)"
             >
@@ -222,17 +217,17 @@ function isPassed(stopProgress: number): boolean {
         <!-- Camera Presets -->
         <div class="flex items-center gap-1 shrink-0">
           <Camera
-            class="w-3.5 h-3.5 text-slate-400 mr-1 hidden sm:block shrink-0"
+            class="w-3.5 h-3.5 text-[#A59887] mr-1 hidden sm:block shrink-0"
           />
           <button
-            v-for="preset in CAMERA_PRESETS"
+            v-for="preset in cameraPresets"
             :key="preset.id"
             type="button"
-            class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
             :class="
               cameraPreset === preset.id && activeChapter === 'overview'
-                ? 'bg-white/14 text-white'
-                : 'text-slate-400 hover:text-white hover:bg-white/8'
+                ? 'bg-[#C8A464]/20 text-[#F5EFE4]'
+                : 'text-[#B5A998] hover:text-[#F5EFE4] hover:bg-[#C8A464]/10'
             "
             @click="emit('select-camera', preset.id)"
           >
@@ -240,21 +235,21 @@ function isPassed(stopProgress: number): boolean {
           </button>
         </div>
 
-        <!-- Procedural Audio Toggle -->
+        <!-- Audio Toggle -->
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
           :class="
             audioEnabled
-              ? 'bg-amber-400/14 border-amber-400/45 text-amber-300'
-              : 'bg-transparent border-white/12 text-slate-400 hover:text-white hover:border-white/25'
+              ? 'bg-[#D6AE66]/18 border-[#D6AE66]/55 text-[#F2D59B]'
+              : 'bg-transparent border-[#C8A464]/25 text-[#B5A998] hover:text-[#F5EFE4] hover:border-[#C8A464]/45'
           "
           :aria-pressed="audioEnabled"
           @click="emit('toggle-audio')"
         >
           <Volume2 v-if="audioEnabled" class="w-3.5 h-3.5" />
           <VolumeX v-else class="w-3.5 h-3.5" />
-          <span>{{ audioEnabled ? 'Audio actif' : 'Audio' }}</span>
+          <span>{{ audioEnabled ? ui.dock.audioActive : ui.dock.audioInactive }}</span>
         </button>
       </div>
     </div>

@@ -2,16 +2,16 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ChevronRight, Compass, Mouse, Play, Square } from 'lucide-vue-next';
 import {
-  JOURNEY_STOPS,
-  PROFILE,
   computeExperienceYears,
+  usePortfolioData,
   type CameraPresetId,
   type ChapterId,
   type FinishId,
   type NodeChapterId,
 } from '../data/portfolio';
+import { useI18n } from '../i18n';
 import { PortfolioScene } from '../three/PortfolioScene';
-import type { ProjectedNodeLabel } from '../three/orbitalNodes';
+import type { ProjectedNodeLabel } from '../three/cinematicStage';
 import { soundEngine } from '../audio/soundEngine';
 
 const props = defineProps<{
@@ -34,6 +34,9 @@ const emit = defineEmits<{
   (e: 'user-interact'): void;
 }>();
 
+const { ui, format } = useI18n();
+const { profile, nodes, journeyStops } = usePortfolioData();
+
 const canvasMountRef = ref<HTMLElement | null>(null);
 const projectedLabels = ref<ProjectedNodeLabel[]>([]);
 const webglUnavailable = ref(false);
@@ -47,7 +50,19 @@ let wheelResetTimer: number | null = null;
 
 const currentStop = computed(
   () =>
-    JOURNEY_STOPS.find((s) => s.id === props.activeChapter) ?? JOURNEY_STOPS[0]
+    journeyStops.value.find((s) => s.id === props.activeChapter) ??
+    journeyStops.value[0]
+);
+
+const localizedProjectedLabels = computed(() =>
+  projectedLabels.value.map((lbl) => {
+    const node = nodes.value.find((n) => n.id === lbl.id);
+    return {
+      ...lbl,
+      label: node?.shortLabel ?? lbl.label,
+      landmarkName: node?.landmarkName ?? lbl.landmarkName,
+    };
+  })
 );
 
 const progressPercent = computed(() =>
@@ -55,9 +70,8 @@ const progressPercent = computed(() =>
 );
 
 /**
- * Intercepts wheel events to snap cleanly chapter-by-chapter along the 3D spline
- * with trackpad inertia protection, while preserving native scroll inside the
- * chapter dossier panel when reading long content.
+ * Intercepts wheel events to snap cleanly chapter-by-chapter with trackpad
+ * inertia protection, while preserving native scroll inside the dossier panel.
  */
 function handleWheel(event: WheelEvent) {
   const target = event.target as HTMLElement | null;
@@ -78,7 +92,6 @@ function handleWheel(event: WheelEvent) {
   event.preventDefault();
 
   const now = performance.now();
-  // Cooldown prevents MacBook trackpad momentum from skipping multiple chapters at once
   if (now - lastStepTime < 520) return;
 
   const raw =
@@ -144,7 +157,7 @@ onMounted(() => {
         emit('select-chapter', id);
       },
       onCorePulse: () => {
-        soundEngine.playSelect(523.25);
+        soundEngine.playSelect(392.0);
       },
       onFloorRipple: () => {
         soundEngine.playHover();
@@ -208,48 +221,46 @@ watch(
 </script>
 
 <template>
-  <main class="relative w-full h-full overflow-hidden bg-[#07090F]">
+  <main class="relative w-full h-full overflow-hidden bg-[#0C0A08]">
     <!-- Dedicated isolated WebGL canvas container -->
     <div
       ref="canvasMountRef"
       class="absolute inset-0 w-full h-full"
-      aria-label="Scène 3D interactive du portfolio de Lucas Pauzies"
+      :aria-label="ui.viewport.canvasAria"
     />
 
     <!-- Graceful fallback if WebGL is unavailable or context is lost -->
     <div
       v-if="webglUnavailable"
-      class="absolute inset-0 z-10 flex items-center justify-center p-8 bg-[#07090F]"
+      class="absolute inset-0 z-10 flex items-center justify-center p-8 bg-[#0C0A08]"
     >
       <div class="max-w-md text-center space-y-3">
-        <Compass class="w-10 h-10 mx-auto text-amber-400" />
-        <h1 class="font-display text-2xl font-semibold text-white">
-          {{ PROFILE.name }}
+        <Compass class="w-10 h-10 mx-auto text-[#D6AE66]" />
+        <h1 class="font-display text-2xl font-semibold text-[#F5EFE4]">
+          {{ profile.name }}
         </h1>
-        <p class="text-sm text-slate-400 leading-relaxed">
-          Le rendu 3D WebGL n’est pas disponible sur cet environnement. Utilisez
-          la barre de navigation ou le fil d’Ariane ci-dessous pour explorer
-          chaque chapitre du portfolio.
+        <p class="text-sm text-[#B5A998] leading-relaxed">
+          {{ ui.viewport.webglFallback }}
         </p>
       </div>
     </div>
 
-    <!-- 3D-Projected Spatial Callout Reticles (semantic DOM labels anchored to 3D beacons) -->
+    <!-- Spatial Focal Landmark Callout -->
     <div
       v-if="!webglUnavailable && !hudHidden"
       class="pointer-events-none absolute inset-0 z-10 overflow-hidden"
     >
       <button
-        v-for="item in projectedLabels"
+        v-for="item in localizedProjectedLabels"
         :key="item.id"
         type="button"
-        class="pointer-events-auto absolute top-0 left-0 flex items-center gap-2 px-2.5 py-1 rounded-md border text-xs transition-opacity duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        class="pointer-events-auto absolute top-0 left-0 flex items-center gap-2 px-3 py-1 rounded-md border text-xs transition-opacity duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
         :class="[
           item.isActive
-            ? 'bg-[#0B0E17]/96 border-amber-400/80 text-amber-300 shadow-lg'
+            ? 'bg-[#120E0B]/95 border-[#D6AE66]/85 text-[#F2D59B] shadow-lg'
             : item.isHovered
-              ? 'bg-[#0B0E17]/94 border-white/35 text-white'
-              : 'bg-[#0B0E17]/78 border-white/12 text-slate-300 hover:border-white/30 hover:text-white',
+              ? 'bg-[#120E0B]/94 border-[#C8A464]/55 text-[#F5EFE4]'
+              : 'bg-[#120E0B]/82 border-[#C8A464]/25 text-[#D8CFC2] hover:border-[#C8A464]/55 hover:text-[#F5EFE4]',
           item.visible ? 'opacity-100' : 'opacity-0 pointer-events-none',
         ]"
         :style="{
@@ -257,87 +268,88 @@ watch(
         }"
         @click="emit('select-chapter', item.id)"
       >
-        <span class="font-mono-tabular text-[11px] text-amber-400">{{
+        <span class="font-mono-tabular text-[11px] text-[#D6AE66]">{{
           item.index
         }}</span>
-        <span class="font-medium tracking-wide">{{ item.label }}</span>
+        <span class="font-display font-medium tracking-wide">{{
+          item.label
+        }}</span>
       </button>
     </div>
 
     <!-- Live Fil d'Ariane (Top-Left Spatial Breadcrumb) -->
     <nav
       v-if="!hudHidden"
-      aria-label="Fil d'Ariane du parcours"
-      class="fixed top-20 left-5 md:left-8 z-20 flex items-center gap-2 text-xs text-slate-400"
+      :aria-label="ui.viewport.breadcrumbAria"
+      class="fixed top-20 left-5 md:left-8 z-20 flex items-center gap-2 text-xs text-[#D5C9B6] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
     >
       <button
         type="button"
-        class="hover:text-white transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-sm"
-        :class="activeChapter === 'overview' ? 'text-white font-medium' : ''"
+        class="hover:text-[#F5EFE4] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66] rounded-sm"
+        :class="activeChapter === 'overview' ? 'text-[#F5EFE4] font-medium' : ''"
         @click="emit('select-chapter', 'overview')"
       >
-        Parcours
+        {{ ui.viewport.breadcrumbRoot }}
       </button>
       <template v-if="activeChapter !== 'overview'">
-        <ChevronRight class="w-3.5 h-3.5 text-slate-600 shrink-0" />
-        <span class="font-mono-tabular text-amber-400">{{
+        <ChevronRight class="w-3.5 h-3.5 text-[#9C8D78] shrink-0" />
+        <span class="font-mono-tabular text-[#E5C483]">{{
           currentStop.index
         }}</span>
-        <span class="text-white font-medium whitespace-nowrap">{{
+        <span class="font-display text-[#F5EFE4] font-medium whitespace-nowrap">{{
           currentStop.label
         }}</span>
       </template>
-      <span aria-hidden="true" class="mx-1 text-slate-700">·</span>
-      <span class="font-mono-tabular text-slate-500"
+      <span aria-hidden="true" class="mx-1 text-[#8C7D68]">·</span>
+      <span class="font-mono-tabular text-[#C8B9A4]"
         >{{ progressPercent }}%</span
       >
     </nav>
 
-    <!-- Poised Editorial Intro Lockup (Overview only, fades cleanly as soon as user starts scrolling) -->
+    <!-- Poised Editorial Intro Lockup (Overview only) -->
     <section
       v-if="activeChapter === 'overview' && !hudHidden"
       class="pointer-events-none fixed top-28 left-5 md:left-8 z-20 max-w-xs sm:max-w-sm transition-opacity duration-200"
-      aria-label="Présentation"
+      :aria-label="ui.viewport.introAria"
     >
-      <div class="pointer-events-auto space-y-2.5">
-        <p class="text-xs font-medium tracking-wide text-slate-400">
-          {{ PROFILE.role }}
-          <span aria-hidden="true" class="mx-1.5 text-slate-600">·</span>
-          <span class="font-mono-tabular text-slate-300"
-            >{{ experienceYears }} ans d’expérience</span
-          >
+      <div class="pointer-events-auto space-y-2.5 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+        <p class="text-xs font-medium tracking-wide text-[#EFE2CE]">
+          {{ profile.role }}
+          <span aria-hidden="true" class="mx-1.5 text-[#B8A181]">·</span>
+          <span class="font-mono-tabular text-[#F2D18B]">{{
+            format(ui.viewport.yearsExperience, { years: experienceYears })
+          }}</span>
         </p>
         <h1
-          class="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F6FA] leading-tight"
+          class="font-display text-2xl sm:text-3xl font-semibold tracking-wide text-[#FBF6EC] leading-tight"
         >
-          {{ PROFILE.headline }}
+          {{ profile.headline }}
         </h1>
-        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
-          Scrollez pour parcourir les chapitres en 3D, ou cliquez sur la
-          sculpture et le sol pour interagir avec la scène.
+        <p class="text-xs sm:text-sm text-[#EDE3D4] leading-relaxed">
+          {{ ui.viewport.introHint }}
         </p>
         <div class="pt-1 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
             :class="
               tourActive
-                ? 'bg-amber-400/18 border-amber-400/60 text-amber-300 hover:bg-amber-400/25'
-                : 'bg-[#0B0E17]/92 border-white/15 text-slate-100 hover:border-amber-400/50 hover:text-amber-300'
+                ? 'bg-[#D6AE66]/25 border-[#D6AE66]/75 text-[#F5DDA8] hover:bg-[#D6AE66]/32'
+                : 'bg-[#120E0B]/92 border-[#C8A464]/35 text-[#F5EFE4] hover:border-[#D6AE66]/65 hover:text-[#F2D59B]'
             "
             @click="emit('toggle-tour')"
           >
             <Square v-if="tourActive" class="w-3.5 h-3.5" />
             <Play v-else class="w-3.5 h-3.5" />
             <span>{{
-              tourActive ? 'Arrêter la visite' : 'Visite guidée'
+              tourActive ? ui.viewport.stopTour : ui.viewport.startTour
             }}</span>
           </button>
           <span
-            class="inline-flex items-center gap-1.5 text-xs text-slate-400"
+            class="inline-flex items-center gap-1.5 text-xs text-[#E3D5C0]"
           >
-            <Mouse class="w-3.5 h-3.5 text-amber-400" />
-            <span>Molette pour naviguer</span>
+            <Mouse class="w-3.5 h-3.5 text-[#D6AE66]" />
+            <span>{{ ui.viewport.scrollHint }}</span>
           </span>
         </div>
       </div>

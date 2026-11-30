@@ -1,20 +1,27 @@
-import rawPortfolio from './portfolio.json';
+import { computed, watch } from 'vue';
+import sharedMeta from './portfolio.json';
+import {
+  currentLocale,
+  formatMessage,
+  getLocaleContent,
+  type LocaleId,
+} from '../i18n';
 
 export type ChapterId =
   | 'overview'
   | 'me'
   | 'experiences'
+  | 'skills'
   | 'education'
   | 'certifications'
-  | 'skills'
   | 'languages'
   | 'hobbies';
 
 export type NodeChapterId = Exclude<ChapterId, 'overview'>;
 
-export type FinishId = 'obsidian-amber' | 'polar-titanium' | 'carbon-gold';
+export type FinishId = 'coast-dusk' | 'moonrise' | 'avernus-dawn';
 
-export type CameraPresetId = 'orbit' | 'core' | 'zenith';
+export type CameraPresetId = 'camp' | 'valley' | 'citadel';
 
 export interface FinishConfig {
   id: FinishId;
@@ -22,12 +29,17 @@ export interface FinishConfig {
   swatchPrimary: string;
   swatchAccent: string;
   backgroundHex: number;
-  metalHex: number;
-  darkChassisHex: number;
+  fogHex: number;
+  skyZenithHex: number;
+  skyHorizonHex: number;
+  cloudTintHex: number;
+  sunLightHex: number;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  waterDeepHex: number;
+  waterGlowHex: number;
   accentHex: number;
   secondaryHex: number;
-  coreHex: number;
-  glassTintHex: number;
   accentCss: string;
 }
 
@@ -97,17 +109,21 @@ export interface PortfolioNodeConfig {
   shortLabel: string;
   title: string;
   subtitle: string;
-  orbitRadius: number;
-  orbitAngle: number;
-  orbitHeight: number;
-  cameraPosition: [number, number, number];
-  cameraTarget: [number, number, number];
+  landmarkName: string;
+  accentHex: number;
+}
+
+export interface JourneyStop {
+  id: ChapterId;
+  index: string;
+  label: string;
+  progress: number;
   accentHex: number;
 }
 
 /**
  * Computes exact completed full years since an ISO date string (YYYY-MM-DD),
- * accounting for month and day so age and experience stay accurate every day.
+ * accounting for month and day so age and experience stay accurate automatically.
  */
 export function computeFullYearsSince(
   isoDate: string,
@@ -126,251 +142,122 @@ export function computeFullYearsSince(
 }
 
 export function computeAge(): number {
-  return computeFullYearsSince(rawPortfolio.identity.birthDate);
+  return computeFullYearsSince(sharedMeta.identity.birthDate);
 }
 
 export function computeExperienceYears(): number {
-  return Math.max(1, computeFullYearsSince(rawPortfolio.identity.careerStartDate));
+  return Math.max(1, computeFullYearsSince(sharedMeta.identity.careerStartDate));
 }
 
 export function getCareerStartYear(): number {
-  const parsed = Number(rawPortfolio.identity.careerStartDate.split('-')[0]);
+  const parsed = Number(sharedMeta.identity.careerStartDate.split('-')[0]);
   return Number.isNaN(parsed) ? 2018 : parsed;
 }
 
-export const PROFILE = {
-  ...rawPortfolio.identity,
-  metrics: [
-    { value: `${computeExperienceYears()}+`, label: "ans d'expérience" },
-    ...rawPortfolio.identity.extraMetrics,
-  ],
-};
-
-export const SEO_CONFIG = rawPortfolio.seo;
-export const EXPERIENCES: ExperienceItem[] = rawPortfolio.experiences;
-export const EDUCATION: EducationItem[] = rawPortfolio.education;
-export const CERTIFICATIONS: CertificationItem[] = rawPortfolio.certifications;
-export const SKILL_GROUPS: SkillGroup[] = rawPortfolio.skills;
-export const LANGUAGES: LanguageItem[] = rawPortfolio.languages;
-export const HOBBIES: HobbyItem[] = rawPortfolio.hobbies;
-
-export const FINISHES: FinishConfig[] = [
+const FINISH_PALETTES: Omit<FinishConfig, 'label'>[] = [
   {
-    id: 'obsidian-amber',
-    label: 'Obsidienne & Champagne',
-    swatchPrimary: '#14171F',
-    swatchAccent: '#D8B26E',
-    backgroundHex: 0x090b10,
-    metalHex: 0xcbd2dd,
-    darkChassisHex: 0x151821,
-    accentHex: 0xd8b26e,
-    secondaryHex: 0x8ea4c8,
-    coreHex: 0x1b202c,
-    glassTintHex: 0xeaf0f8,
-    accentCss: '#D8B26E',
+    id: 'coast-dusk',
+    swatchPrimary: '#1A1624',
+    swatchAccent: '#E0A858',
+    backgroundHex: 0x13111c,
+    fogHex: 0x1d1724,
+    skyZenithHex: 0x0d1020,
+    skyHorizonHex: 0x4b2f35,
+    cloudTintHex: 0xe39e5d,
+    sunLightHex: 0xffc785,
+    hemiSkyHex: 0x8fa6d4,
+    hemiGroundHex: 0x241d17,
+    waterDeepHex: 0x0c1b28,
+    waterGlowHex: 0xdba058,
+    accentHex: 0xd6ae66,
+    secondaryHex: 0x6ba7b8,
+    accentCss: '#D6AE66',
   },
   {
-    id: 'polar-titanium',
-    label: 'Titane & Platine',
-    swatchPrimary: '#1E2430',
-    swatchAccent: '#93B8E8',
-    backgroundHex: 0x090c12,
-    metalHex: 0xe3e8f0,
-    darkChassisHex: 0x1b212e,
-    accentHex: 0x93b8e8,
-    secondaryHex: 0xc2cde0,
-    coreHex: 0x1e293b,
-    glassTintHex: 0xf0f6ff,
-    accentCss: '#93B8E8',
+    id: 'moonrise',
+    swatchPrimary: '#0E1624',
+    swatchAccent: '#82C8E5',
+    backgroundHex: 0x0a101a,
+    fogHex: 0x121d2d,
+    skyZenithHex: 0x070c17,
+    skyHorizonHex: 0x1c3147,
+    cloudTintHex: 0x8bbde0,
+    sunLightHex: 0xbad9ff,
+    hemiSkyHex: 0x7fa9d9,
+    hemiGroundHex: 0x141b24,
+    waterDeepHex: 0x081522,
+    waterGlowHex: 0x7dc6e0,
+    accentHex: 0x82c8e5,
+    secondaryHex: 0xc8a464,
+    accentCss: '#82C8E5',
   },
   {
-    id: 'carbon-gold',
-    label: 'Graphite & Bronze',
-    swatchPrimary: '#181614',
-    swatchAccent: '#C5935A',
-    backgroundHex: 0x0b0908,
-    metalHex: 0xd9d2c9,
-    darkChassisHex: 0x1b1815,
-    accentHex: 0xc5935a,
-    secondaryHex: 0x9c8b7a,
-    coreHex: 0x241f1b,
-    glassTintHex: 0xf8efe2,
-    accentCss: '#C5935A',
+    id: 'avernus-dawn',
+    swatchPrimary: '#1E1110',
+    swatchAccent: '#E87E45',
+    backgroundHex: 0x160c0c,
+    fogHex: 0x261414,
+    skyZenithHex: 0x12090d,
+    skyHorizonHex: 0x5c261f,
+    cloudTintHex: 0xf08c4b,
+    sunLightHex: 0xffa064,
+    hemiSkyHex: 0xc9836b,
+    hemiGroundHex: 0x231410,
+    waterDeepHex: 0x1a0e12,
+    waterGlowHex: 0xeb8446,
+    accentHex: 0xe88d4f,
+    secondaryHex: 0xd6b06b,
+    accentCss: '#E88D4F',
   },
 ];
 
-export const CAMERA_PRESETS: CameraPreset[] = [
-  {
-    id: 'orbit',
-    label: 'Vue Orbite',
-    position: [0, 3.4, 9.6],
-    target: [0, 0.3, 0],
-  },
-  {
-    id: 'core',
-    label: 'Cœur Neural',
-    position: [2.6, 1.8, 4.4],
-    target: [0, 0.45, 0],
-  },
-  {
-    id: 'zenith',
-    label: 'Plan Zénithal',
-    position: [0.01, 10.2, 3.6],
-    target: [0, 0, 0],
-  },
+const NODE_META: { id: NodeChapterId; index: string; accentHex: number }[] = [
+  { id: 'me', index: '01', accentHex: 0xf59e0b },
+  { id: 'experiences', index: '02', accentHex: 0x38bdf8 },
+  { id: 'skills', index: '03', accentHex: 0xf97316 },
+  { id: 'education', index: '04', accentHex: 0x34d399 },
+  { id: 'certifications', index: '05', accentHex: 0xeab308 },
+  { id: 'languages', index: '06', accentHex: 0xf59e0b },
+  { id: 'hobbies', index: '07', accentHex: 0xd6ae66 },
 ];
 
-function buildBeaconCamera(
-  orbitRadius: number,
-  orbitAngle: number,
-  orbitHeight: number
-): {
-  cameraPosition: [number, number, number];
-  cameraTarget: [number, number, number];
-} {
-  const bx = Math.cos(orbitAngle) * orbitRadius;
-  const by = orbitHeight + 0.42;
-  const bz = Math.sin(orbitAngle) * orbitRadius;
-
-  // Outward radial unit vector from core through beacon
-  const outX = Math.cos(orbitAngle);
-  const outZ = Math.sin(orbitAngle);
-
-  // Screen-right unit vector when looking inward from outside (-outDir × up)
-  const rightX = Math.sin(orbitAngle);
-  const rightZ = -Math.cos(orbitAngle);
-
-  // Camera sits directly outside the beacon looking inward toward beacon + core
-  const camDistOut = 3.55;
-  const camPos: [number, number, number] = [
-    Number((bx + outX * camDistOut + rightX * 0.45).toFixed(3)),
-    Number((by + 0.65).toFixed(3)),
-    Number((bz + outZ * camDistOut + rightZ * 0.45).toFixed(3)),
-  ];
-
-  // Shift look-at target slightly toward screen-right so the beacon sits prominently
-  // in the open left-center stage, completely clear of the right-side chapter drawer
-  const camTarget: [number, number, number] = [
-    Number((bx * 0.78 + rightX * 0.92).toFixed(3)),
-    Number((by - 0.08).toFixed(3)),
-    Number((bz * 0.78 + rightZ * 0.92).toFixed(3)),
-  ];
-
-  return { cameraPosition: camPos, cameraTarget: camTarget };
-}
-
-const RAW_NODES: Omit<PortfolioNodeConfig, 'cameraPosition' | 'cameraTarget'>[] = [
-  {
-    id: 'me',
-    index: '01',
-    shortLabel: 'Profil',
-    title: 'Identité & Vision',
-    subtitle: `${PROFILE.role} · Architecture & Ingénierie IA`,
-    orbitRadius: 4.15,
-    orbitAngle: -Math.PI * 0.5,
-    orbitHeight: 0.95,
-    accentHex: 0xf59e0b,
-  },
-  {
-    id: 'experiences',
-    index: '02',
-    shortLabel: 'Expériences',
-    title: 'Parcours Professionnel',
-    subtitle: 'Leadership technique, plateformes critiques et pipelines CI/CD',
-    orbitRadius: 4.45,
-    orbitAngle: -Math.PI * 0.21,
-    orbitHeight: 0.45,
-    accentHex: 0x38bdf8,
-  },
-  {
-    id: 'skills',
-    index: '03',
-    shortLabel: 'Compétences',
-    title: 'Compétences IT & IA',
-    subtitle: 'Écosystème TypeScript, Vue 3, Cloud Native & systèmes intelligents',
-    orbitRadius: 4.35,
-    orbitAngle: Math.PI * 0.08,
-    orbitHeight: -0.1,
-    accentHex: 0xf59e0b,
-  },
-  {
-    id: 'education',
-    index: '04',
-    shortLabel: 'Formation',
-    title: 'Formation Académique',
-    subtitle: 'Ingénierie informatique, systèmes distribués et fondations mathématiques',
-    orbitRadius: 4.2,
-    orbitAngle: Math.PI * 0.37,
-    orbitHeight: 0.75,
-    accentHex: 0x60a5fa,
-  },
-  {
-    id: 'certifications',
-    index: '05',
-    shortLabel: 'Certifications',
-    title: 'Certifications & Standards',
-    subtitle: 'Cloud, DevOps, sécurité applicative et excellence opérationnelle',
-    orbitRadius: 4.4,
-    orbitAngle: Math.PI * 0.66,
-    orbitHeight: 0.15,
-    accentHex: 0xfbbf24,
-  },
-  {
-    id: 'languages',
-    index: '06',
-    shortLabel: 'Langues',
-    title: 'Langues & Communication',
-    subtitle: 'Collaboration technique internationale et rédaction d’architecture',
-    orbitRadius: 4.15,
-    orbitAngle: Math.PI * 0.95,
-    orbitHeight: 0.95,
-    accentHex: 0x38bdf8,
-  },
-  {
-    id: 'hobbies',
-    index: '07',
-    shortLabel: 'Passions',
-    title: 'Exploration & Passions',
-    subtitle: 'Veille IA, graphisme temps réel, open-source et sport d’endurance',
-    orbitRadius: 4.3,
-    orbitAngle: Math.PI * 1.24,
-    orbitHeight: 0.1,
-    accentHex: 0xf59e0b,
-  },
+const CAMERA_PRESET_BASE: Omit<CameraPreset, 'label'>[] = [
+  { id: 'camp', position: [1.8, 3.8, 25.5], target: [-0.8, 1.35, 11.0] },
+  { id: 'valley', position: [15.5, 13.5, 14.0], target: [-1.5, 1.0, -14.0] },
+  { id: 'citadel', position: [-2.5, 9.8, -19.0], target: [0.0, 5.2, -46.0] },
 ];
 
-export const PORTFOLIO_NODES: PortfolioNodeConfig[] = RAW_NODES.map((node) => ({
-  ...node,
-  ...buildBeaconCamera(node.orbitRadius, node.orbitAngle, node.orbitHeight),
+export const FINISHES: FinishConfig[] = FINISH_PALETTES.map((p) => ({
+  ...p,
+  label: getLocaleContent('fr').finishes[p.id],
 }));
 
-export interface JourneyStop {
-  id: ChapterId;
-  index: string;
-  label: string;
-  progress: number;
-  cameraPosition: [number, number, number];
-  cameraTarget: [number, number, number];
-  accentHex: number;
-}
+export const PORTFOLIO_NODES: PortfolioNodeConfig[] = NODE_META.map((m) => {
+  const ch = getLocaleContent('fr').chapters[m.id];
+  return {
+    id: m.id,
+    index: m.index,
+    accentHex: m.accentHex,
+    shortLabel: ch.shortLabel,
+    title: ch.title,
+    subtitle: ch.subtitle,
+    landmarkName: ch.landmarkName,
+  };
+});
 
 export const JOURNEY_STOPS: JourneyStop[] = [
   {
     id: 'overview',
     index: '00',
-    label: 'Accueil',
+    label: getLocaleContent('fr').overview.label,
     progress: 0,
-    cameraPosition: [0, 3.3, 9.6],
-    cameraTarget: [0, 0.35, 0],
-    accentHex: 0xf59e0b,
+    accentHex: 0xd6ae66,
   },
   ...PORTFOLIO_NODES.map((node, idx) => ({
     id: node.id as ChapterId,
     index: node.index,
     label: node.shortLabel,
     progress: (idx + 1) / PORTFOLIO_NODES.length,
-    cameraPosition: node.cameraPosition,
-    cameraTarget: node.cameraTarget,
     accentHex: node.accentHex,
   })),
 ];
@@ -393,19 +280,130 @@ export function getChapterAtProgress(progress: number): ChapterId {
 }
 
 /**
- * Dynamically synchronizes canonical URL, og:url, title, meta description,
- * and Schema.org JSON-LD from portfolio.json with live computed years/age.
+ * Reactive composable exposing 100% JSON-driven localized portfolio data
+ * (editing src/data/locales/fr.json & en.json updates every view automatically).
  */
-export function syncDynamicSeo(): void {
+export function usePortfolioData() {
+  const profile = computed(() => {
+    const loc = getLocaleContent(currentLocale.value);
+    const years = computeExperienceYears();
+    return {
+      ...sharedMeta.identity,
+      ...loc.identity,
+      metrics: [
+        { value: `${years}+`, label: loc.identity.experienceMetricLabel },
+        ...loc.identity.extraMetrics,
+      ],
+    };
+  });
+
+  const nodes = computed<PortfolioNodeConfig[]>(() => {
+    const loc = getLocaleContent(currentLocale.value);
+    return NODE_META.map((m) => {
+      const ch = loc.chapters[m.id];
+      return {
+        id: m.id,
+        index: m.index,
+        accentHex: m.accentHex,
+        shortLabel: ch.shortLabel,
+        title: ch.title,
+        subtitle: ch.subtitle,
+        landmarkName: ch.landmarkName,
+      };
+    });
+  });
+
+  const journeyStops = computed<JourneyStop[]>(() => {
+    const loc = getLocaleContent(currentLocale.value);
+    return [
+      {
+        id: 'overview',
+        index: '00',
+        label: loc.overview.label,
+        progress: 0,
+        accentHex: 0xd6ae66,
+      },
+      ...nodes.value.map((node, idx) => ({
+        id: node.id as ChapterId,
+        index: node.index,
+        label: node.shortLabel,
+        progress: (idx + 1) / nodes.value.length,
+        accentHex: node.accentHex,
+      })),
+    ];
+  });
+
+  const finishes = computed<FinishConfig[]>(() => {
+    const loc = getLocaleContent(currentLocale.value);
+    return FINISH_PALETTES.map((p) => ({
+      ...p,
+      label: loc.finishes[p.id],
+    }));
+  });
+
+  const cameraPresets = computed<CameraPreset[]>(() => {
+    const loc = getLocaleContent(currentLocale.value);
+    return CAMERA_PRESET_BASE.map((c) => ({
+      ...c,
+      label: loc.cameraPresets[c.id],
+    }));
+  });
+
+  const experiences = computed<ExperienceItem[]>(
+    () => getLocaleContent(currentLocale.value).experiences
+  );
+  const education = computed<EducationItem[]>(
+    () => getLocaleContent(currentLocale.value).education
+  );
+  const certifications = computed<CertificationItem[]>(
+    () => getLocaleContent(currentLocale.value).certifications
+  );
+  const skillGroups = computed<SkillGroup[]>(
+    () => getLocaleContent(currentLocale.value).skills
+  );
+  const languages = computed<LanguageItem[]>(
+    () => getLocaleContent(currentLocale.value).languages
+  );
+  const hobbies = computed<HobbyItem[]>(
+    () => getLocaleContent(currentLocale.value).hobbies
+  );
+
+  return {
+    profile,
+    nodes,
+    journeyStops,
+    finishes,
+    cameraPresets,
+    experiences,
+    education,
+    certifications,
+    skillGroups,
+    languages,
+    hobbies,
+  };
+}
+
+/**
+ * Dynamically synchronizes HTML lang, canonical URL, OpenGraph, meta description,
+ * and Schema.org JSON-LD from the active locale JSON file with live computed years/age.
+ */
+export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
+  const loc = getLocaleContent(locale);
   const canonicalUrl = window.location.origin + window.location.pathname;
   const yearsXp = computeExperienceYears();
   const age = computeAge();
 
-  document.title = SEO_CONFIG.title;
+  document.documentElement.lang = loc.seo.htmlLang;
+  document.title = loc.seo.title;
 
-  const setMeta = (selector: string, attr: 'name' | 'property', key: string, value: string) => {
+  const setMeta = (
+    selector: string,
+    attr: 'name' | 'property',
+    key: string,
+    value: string
+  ) => {
     let el = document.head.querySelector(selector) as HTMLMetaElement | null;
     if (!el) {
       el = document.createElement('meta');
@@ -415,10 +413,12 @@ export function syncDynamicSeo(): void {
     el.setAttribute('content', value);
   };
 
-  setMeta('meta[name="description"]', 'name', 'description', SEO_CONFIG.description);
+  setMeta('meta[name="description"]', 'name', 'description', loc.seo.description);
+  setMeta('meta[name="keywords"]', 'name', 'keywords', loc.seo.keywords.join(', '));
   setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
-  setMeta('meta[property="og:title"]', 'property', 'og:title', SEO_CONFIG.title);
-  setMeta('meta[property="og:description"]', 'property', 'og:description', SEO_CONFIG.description);
+  setMeta('meta[property="og:title"]', 'property', 'og:title', loc.seo.title);
+  setMeta('meta[property="og:description"]', 'property', 'og:description', loc.seo.description);
+  setMeta('meta[property="og:locale"]', 'property', 'og:locale', loc.seo.locale);
 
   let canonicalLink = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
   if (!canonicalLink) {
@@ -428,10 +428,10 @@ export function syncDynamicSeo(): void {
   }
   canonicalLink.setAttribute('href', canonicalUrl);
 
-  // Sync live Schema.org JSON-LD reflecting any edits made in portfolio.json
   const jsonLdScript = document.getElementById('portfolio-jsonld');
   if (jsonLdScript) {
-    const allSkills = SKILL_GROUPS.flatMap((g) => g.items.map((i) => i.name));
+    const allSkills = loc.skills.flatMap((g) => g.items.map((i) => i.name));
+    const yearsLabel = formatMessage(loc.ui.viewport.yearsExperience, { years: yearsXp });
     const structuredData = {
       '@context': 'https://schema.org',
       '@graph': [
@@ -439,35 +439,35 @@ export function syncDynamicSeo(): void {
           '@type': 'ProfilePage',
           '@id': `${canonicalUrl}#profilepage`,
           url: canonicalUrl,
-          name: SEO_CONFIG.title,
-          description: SEO_CONFIG.description,
-          inLanguage: 'fr-FR',
+          name: loc.seo.title,
+          description: loc.seo.description,
+          inLanguage: loc.seo.htmlLang,
           mainEntity: { '@id': `${canonicalUrl}#person` },
         },
         {
           '@type': 'Person',
           '@id': `${canonicalUrl}#person`,
-          name: PROFILE.name,
-          givenName: PROFILE.firstName,
-          familyName: PROFILE.lastName,
-          alternateName: PROFILE.handle,
-          jobTitle: `${PROFILE.role} (${yearsXp}+ ans d'expérience)`,
-          description: `${PROFILE.bio} (${age} ans, ${yearsXp} ans d'expérience depuis ${getCareerStartYear()}).`,
+          name: sharedMeta.identity.name,
+          givenName: sharedMeta.identity.firstName,
+          familyName: sharedMeta.identity.lastName,
+          alternateName: sharedMeta.identity.handle,
+          jobTitle: `${loc.identity.role} (${yearsLabel})`,
+          description: `${loc.identity.bio} (${age}, ${yearsLabel}, ${getCareerStartYear()}).`,
           url: canonicalUrl,
-          email: `mailto:${PROFILE.email}`,
-          sameAs: [PROFILE.githubUrl, PROFILE.linkedinUrl].filter(Boolean),
+          email: `mailto:${sharedMeta.identity.email}`,
+          sameAs: [sharedMeta.identity.githubUrl, sharedMeta.identity.linkedinUrl].filter(Boolean),
           address: {
             '@type': 'PostalAddress',
             addressLocality: 'Toulouse',
             addressCountry: 'FR',
           },
           knowsAbout: allSkills,
-          knowsLanguage: LANGUAGES.map((l) => l.name),
-          alumniOf: EDUCATION.map((e) => ({
+          knowsLanguage: loc.languages.map((l) => l.name),
+          alumniOf: loc.education.map((e) => ({
             '@type': 'EducationalOrganization',
             name: e.institution,
           })),
-          hasCredential: CERTIFICATIONS.map((c) => ({
+          hasCredential: loc.certifications.map((c) => ({
             '@type': 'EducationalOccupationalCredential',
             name: c.title,
             recognizedBy: { '@type': 'Organization', name: c.issuer },
@@ -478,3 +478,8 @@ export function syncDynamicSeo(): void {
     jsonLdScript.textContent = JSON.stringify(structuredData, null, 2);
   }
 }
+
+// Keep SEO and document lang synchronized whenever locale switches
+watch(currentLocale, (next) => {
+  syncDynamicSeo(next);
+});

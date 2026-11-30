@@ -1,0 +1,322 @@
+{
+  "seo": {
+    "htmlLang": "en",
+    "locale": "en_US",
+    "siteName": "Lucas Pauzies — Interactive Portfolio",
+    "title": "Lucas Pauzies – Technical Lead, Web Architecture & AI",
+    "description": "Explore the interactive portfolio of Lucas Pauzies, Technical Lead specializing in Vue 3, TypeScript, cloud architecture, CI/CD, and applied AI.",
+    "keywords": [
+      "Lucas Pauzies",
+      "Technical Lead",
+      "Tech Lead France",
+      "Vue 3 Developer",
+      "TypeScript",
+      "Three.js",
+      "Web Architecture",
+      "Artificial Intelligence",
+      "DevOps CI/CD",
+      "Toulouse"
+    ]
+  },
+  "ui": {
+    "topBar": {
+      "navAria": "Main navigation",
+      "contactCta": "Contact me",
+      "languageSwitchAria": "Switch language (French / English)"
+    },
+    "viewport": {
+      "canvasAria": "Interactive portfolio scene of Lucas Pauzies",
+      "webglFallback": "WebGL rendering is not available in this environment. Use the top navigation bar or the timeline below to explore every chapter of the portfolio.",
+      "breadcrumbAria": "Journey breadcrumb",
+      "breadcrumbRoot": "Journey",
+      "introAria": "Introduction",
+      "yearsExperience": "{years} years of experience",
+      "introHint": "Scroll to travel chapter by chapter, drag to explore the depth, or click the scene to awaken the magic.",
+      "startTour": "Guided tour",
+      "stopTour": "Stop tour",
+      "scrollHint": "Scroll to navigate"
+    },
+    "dock": {
+      "toggleControlsAria": "Show or hide the control bar (H key)",
+      "showControls": "Show controls (H)",
+      "hideControls": "Hide controls (H)",
+      "timelineAria": "Interactive chapter timeline",
+      "prevStepAria": "Previous chapter",
+      "nextStepAria": "Next chapter",
+      "intensityLabel": "Intensity",
+      "intensityAria": "Scene light and atmospheric effect intensity",
+      "atmosphereLabel": "Mood",
+      "atmosphereAria": "{label} atmosphere",
+      "audioActive": "Audio on",
+      "audioInactive": "Audio"
+    },
+    "drawer": {
+      "ariaLabel": "{title} dossier",
+      "closeAria": "Close dossier (Escape)",
+      "age": "{age} y/o",
+      "since": "Since {year} ({years} yrs XP)",
+      "discussProject": "Discuss a project",
+      "github": "GitHub",
+      "impactPrefix": "Impact:",
+      "skillsFilterAria": "Filter by technical domain",
+      "skillsAll": "All",
+      "prev": "Previous",
+      "next": "Next"
+    },
+    "contact": {
+      "closeAria": "Close contact modal",
+      "title": "Contact {name}",
+      "directAddress": "Direct email",
+      "copy": "Copy",
+      "copied": "Copied",
+      "github": "GitHub",
+      "successTitle": "Message prepared",
+      "successBody": "Thank you {name}. Your inquiry has been noted — you can also email me directly at {email}.",
+      "backToScene": "Return to experience",
+      "nameLabel": "Name",
+      "namePlaceholder": "Your name",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@company.com",
+      "messageLabel": "Message",
+      "messagePlaceholder": "Tell me about your project, team, or architecture challenge...",
+      "cancel": "Cancel",
+      "send": "Send"
+    }
+  },
+  "overview": {
+    "label": "Overview"
+  },
+  "finishes": {
+    "coast-dusk": "Sword Coast Dusk",
+    "moonrise": "Moonrise",
+    "avernus-dawn": "Avernus Dawn"
+  },
+  "cameraPresets": {
+    "camp": "Camp",
+    "valley": "Valley",
+    "citadel": "Citadel"
+  },
+  "chapters": {
+    "me": {
+      "shortLabel": "Profile",
+      "title": "Identity & Vision",
+      "subtitle": "Technical Lead · Architecture & AI Engineering",
+      "landmarkName": "Riverside Camp"
+    },
+    "experiences": {
+      "shortLabel": "Experience",
+      "title": "Career Journey",
+      "subtitle": "Technical leadership, mission-critical platforms, and CI/CD pipelines",
+      "landmarkName": "Ancient Rune Portal"
+    },
+    "skills": {
+      "shortLabel": "Skills",
+      "title": "IT & AI Skills",
+      "subtitle": "TypeScript ecosystem, Vue 3, Cloud Native & intelligent systems",
+      "landmarkName": "Adamantine Forge"
+    },
+    "education": {
+      "shortLabel": "Education",
+      "title": "Academic Background",
+      "subtitle": "Computer engineering, distributed systems, and mathematical foundations",
+      "landmarkName": "Emerald Grove"
+    },
+    "certifications": {
+      "shortLabel": "Certifications",
+      "title": "Certifications & Standards",
+      "subtitle": "Cloud, DevOps, application security, and operational excellence",
+      "landmarkName": "Astral Prism Sanctuary"
+    },
+    "languages": {
+      "shortLabel": "Languages",
+      "title": "Languages & Communication",
+      "subtitle": "International engineering collaboration and architecture writing",
+      "landmarkName": "Lantern Bridge"
+    },
+    "hobbies": {
+      "shortLabel": "Hobbies",
+      "title": "Exploration & Passions",
+      "subtitle": "AI research, real-time graphics, open source, and endurance trail running",
+      "landmarkName": "High Citadel Overlook"
+    }
+  },
+  "identity": {
+    "role": "Technical Lead",
+    "location": "Toulouse, France",
+    "availability": "Open to ambitious projects & technical exchanges",
+    "headline": "Software architecture, applied AI, and remarkable web experiences.",
+    "bio": "Technical Lead passionate about distributed system design, modern front-end engineering (Vue 3, TypeScript, WebGL), and CI/CD industrialization. I partner with product teams to turn complex technical challenges into reliable, fast, and memorable systems.",
+    "experienceMetricLabel": "years of experience",
+    "extraMetrics": [
+      { "value": "40+", "label": "production projects shipped" },
+      { "value": "99.95%", "label": "platform uptime" }
+    ]
+  },
+  "experiences": [
+    {
+      "id": "exp-lead",
+      "role": "Technical Lead — Web Architecture & AI",
+      "company": "NovaScale Engineering",
+      "period": "2023 — Present",
+      "location": "Toulouse · Hybrid",
+      "summary": "Technical leadership across three product squads (12 engineers). Architected a modular Vue 3 / TypeScript SaaS platform enhanced with real-time analysis assistants and automated CI/CD pipelines.",
+      "impact": "4x faster deployments and adoption by 85,000 active users.",
+      "stack": ["Vue 3", "TypeScript", "Node.js", "Three.js", "Kubernetes", "GitHub Actions"]
+    },
+    {
+      "id": "exp-senior",
+      "role": "Senior Full-Stack Engineer",
+      "company": "Aether Cloud Systems",
+      "period": "2020 — 2023",
+      "location": "Toulouse",
+      "summary": "End-to-end redesign of a cloud orchestration and distributed workflow visualization portal. Established a strict design system and automated end-to-end testing pipelines.",
+      "impact": "42% reduction in perceived latency and zero critical regressions over 18 months.",
+      "stack": ["TypeScript", "Vue.js", "Go", "PostgreSQL", "Docker", "Terraform"]
+    },
+    {
+      "id": "exp-dev",
+      "role": "Full-Stack Software Engineer",
+      "company": "Helios Digital Lab",
+      "period": "2018 — 2020",
+      "location": "Toulouse",
+      "summary": "Built high-frequency business web applications, REST/GraphQL APIs, and continuous integration workflows since starting my career in September 2018.",
+      "impact": "Delivered 6 client products to production with over 85% automated test coverage.",
+      "stack": ["TypeScript", "Svelte", "Node.js", "GraphQL", "CI/CD"]
+    }
+  ],
+  "education": [
+    {
+      "id": "edu-master",
+      "degree": "M.Sc. in Computer Engineering & Distributed Systems",
+      "institution": "École d’Ingénieurs du Numérique — Toulouse",
+      "period": "2015 — 2018",
+      "focus": "Software engineering, cloud architecture, advanced algorithms, and artificial intelligence.",
+      "highlights": [
+        "Capstone thesis on real-time pipeline orchestration and 3D data visualization",
+        "Summa Cum Laude · Top of class in Web & Distributed Architectures"
+      ]
+    },
+    {
+      "id": "edu-licence",
+      "degree": "B.Sc. in Computer Science & Applied Mathematics",
+      "institution": "Université Toulouse III — Paul Sabatier",
+      "period": "2012 — 2015",
+      "focus": "Data structures, operating systems, networking, and mathematical modeling.",
+      "highlights": [
+        "Strong foundation in linear algebra applied to real-time graphics rendering",
+        "Early focus on open-source collaboration and agile engineering practices"
+      ]
+    }
+  ],
+  "certifications": [
+    {
+      "id": "cert-ai",
+      "title": "Applied Generative AI & LLM Systems Architecture",
+      "issuer": "DeepLearning.AI",
+      "year": "2025",
+      "domain": "Artificial Intelligence",
+      "credentialNote": "Agent design, rigorous evaluation harnesses, and low-latency product integration."
+    },
+    {
+      "id": "cert-ckad",
+      "title": "Certified Kubernetes Application Developer (CKAD)",
+      "issuer": "Cloud Native Computing Foundation",
+      "year": "2024",
+      "domain": "Cloud & Orchestration",
+      "credentialNote": "Deployment, observability, and resilience for containerized workloads."
+    },
+    {
+      "id": "cert-aws",
+      "title": "AWS Certified Solutions Architect — Associate",
+      "issuer": "Amazon Web Services",
+      "year": "2023",
+      "domain": "Cloud Architecture",
+      "credentialNote": "High-availability architectures, IAM security, and FinOps optimization."
+    },
+    {
+      "id": "cert-gh",
+      "title": "GitHub Actions & Advanced Security Specialist",
+      "issuer": "GitHub",
+      "year": "2022",
+      "domain": "CI/CD & DevSecOps",
+      "credentialNote": "Workflow automation, supply-chain compliance, and continuous quality gates."
+    }
+  ],
+  "skills": [
+    {
+      "id": "frontend",
+      "category": "Front-End & 3D",
+      "description": "Fluid user interfaces, reactive architectures, and real-time WebGL rendering.",
+      "items": [
+        { "name": "Vue 3 & Composition API", "level": 96, "context": "Modular architecture & typed state stores" },
+        { "name": "TypeScript", "level": 95, "context": "End-to-end strict type safety" },
+        { "name": "Three.js / WebGL / GLSL", "level": 88, "context": "PBR scenes, custom shaders & micro-interactions" },
+        { "name": "Tailwind CSS & Design Systems", "level": 94, "context": "Design tokens, accessibility & performance" }
+      ]
+    },
+    {
+      "id": "backend",
+      "category": "Back-End & AI",
+      "description": "Resilient APIs, AI agent orchestration, and scalable data processing.",
+      "items": [
+        { "name": "Node.js / NestJS", "level": 92, "context": "Distributed services & real-time streaming" },
+        { "name": "Python & AI Pipelines", "level": 85, "context": "RAG, model evaluation & embeddings" },
+        { "name": "PostgreSQL / Redis", "level": 89, "context": "Data modeling, indexing & caching" },
+        { "name": "GraphQL / REST / WebSockets", "level": 93, "context": "Stable, observable API contracts" }
+      ]
+    },
+    {
+      "id": "devops",
+      "category": "Cloud & CI/CD",
+      "description": "Frictionless automation from commit to production.",
+      "items": [
+        { "name": "GitHub Actions", "level": 96, "context": "Composite workflows, matrices & deployments" },
+        { "name": "Docker & Kubernetes", "level": 90, "context": "Microservices, Helm & autoscaling" },
+        { "name": "Terraform & AWS/GCP Cloud", "level": 84, "context": "Reproducible Infrastructure as Code" },
+        { "name": "Observability (OpenTelemetry)", "level": 87, "context": "Tracing, metrics, and alerting" }
+      ]
+    }
+  ],
+  "languages": [
+    {
+      "name": "French",
+      "level": "Native speaker",
+      "score": 100,
+      "details": "Technical writing, architecture workshops, and public speaking."
+    },
+    {
+      "name": "English",
+      "level": "Full professional proficiency (C1)",
+      "score": 90,
+      "details": "Daily collaboration with international teams, documentation, and code reviews."
+    },
+    {
+      "name": "Spanish",
+      "level": "Intermediate working proficiency (B1)",
+      "score": 62,
+      "details": "Everyday communication and professional comprehension."
+    }
+  ],
+  "hobbies": [
+    {
+      "title": "Creative Coding & 3D Shaders",
+      "domain": "Visual experimentation",
+      "description": "Exploring procedural geometry, particle fields, and spatial interaction design."
+    },
+    {
+      "title": "Open Source & Dev Tooling",
+      "domain": "Community",
+      "description": "Building developer productivity tools, CI/CD templates, and sharing best practices on GitHub."
+    },
+    {
+      "title": "Trail Running & Pyrenees",
+      "domain": "Endurance",
+      "description": "Long-distance mountain runs to cultivate focus, resilience, and mental clarity."
+    },
+    {
+      "title": "Artificial Intelligence Research",
+      "domain": "Applied R&D",
+      "description": "Rapid prototyping with multimodal models, AI-assisted engineering, and generative interfaces."
+    }
+  ]
+}
