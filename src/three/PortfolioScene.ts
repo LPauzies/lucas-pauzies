@@ -5,13 +5,20 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import {
   CAMERA_PRESETS,
   FINISHES,
-  PORTFOLIO_NODES,
+  JOURNEY_STOPS,
+  getChapterAtProgress,
   type CameraPresetId,
+  type ChapterId,
   type FinishConfig,
   type FinishId,
   type NodeChapterId,
 } from '../data/portfolio';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
+import { createSkyAtmosphere, type SkyAtmosphereRig } from './skyAtmosphere';
+import {
+  createDistantHorizon,
+  type DistantHorizonRig,
+} from './distantHorizon';
 import { createTerrainField, type TerrainFieldRig } from './terrainField';
 import { createNeuralCore, type NeuralCoreRig } from './neuralCore';
 import {
@@ -23,17 +30,26 @@ import {
 export interface SceneCallbacks {
   onNodeHover: (id: NodeChapterId | null) => void;
   onNodeSelect: (id: NodeChapterId) => void;
+  onCorePulse: () => void;
+  onFloorRipple: () => void;
   onLabelsUpdate: (labels: ProjectedNodeLabel[]) => void;
+  onScrollSync: (smoothedProgress: number, activeChapter: ChapterId) => void;
   onUserInteract: () => void;
   onContextLost: () => void;
   onContextRestored: () => void;
 }
 
-// Pre-allocated vectors outside animation loop (zero GC)
-const _camGoalPos = new THREE.Vector3(0, 3.4, 9.6);
-const _camGoalTarget = new THREE.Vector3(0, 0.3, 0);
+// Pre-allocated math helpers outside render loop (zero GC)
+const _camGoalPos = new THREE.Vector3(0, 3.3, 9.6);
+const _camGoalTarget = new THREE.Vector3(0, 0.35, 0);
+const _splinePos = new THREE.Vector3();
+const _splineTarget = new THREE.Vector3();
 const _pointerNdc = new THREE.Vector2();
-const _rimTargetColor = new THREE.Color(0xf59e0b);
+const _floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 2.25);
+const _floorHit = new THREE.Vector3();
+const _rimTargetColor = new THREE.Color(0xd8b26e);
+const _colorA = new THREE.Color();
+const _colorB = new THREE.Color();
 
 function detectSoftwareGl(): boolean {
   try {
@@ -64,9 +80,15 @@ export class PortfolioScene {
   private raycaster: THREE.Raycaster;
 
   private textures: ProceduralTextureSet;
+  private skyRig: SkyAtmosphereRig;
+  private horizonRig: DistantHorizonRig;
   private terrainRig: TerrainFieldRig;
   private coreRig: NeuralCoreRig;
   private nodesRig: OrbitalNodesRig;
+  private interactiveMeshes: THREE.Mesh[];
+
+  private cameraPosCurve: THREE.CatmullRomCurve3;
+  private cameraTargetCurve: THREE.CatmullRomCurve3;
 
   private envTarget: THREE.WebGLRenderTarget;
   private rimLight: THREE.DirectionalLight;
@@ -76,10 +98,16 @@ export class PortfolioScene {
 
   private frameId = 0;
   private isDisposed = false;
-  private isAnimatingCamera = false;
+
+  private navMode: 'spline' | 'preset' | 'manual' = 'spline';
+  private scrollTarget = 0;
+  private scrollCurrent = 0;
+  private lastReportedChapter: ChapterId = 'overview';
+
   private explodedTarget = 0;
   private activeNodeId: NodeChapterId | null = null;
   private hoveredNodeId: NodeChapterId | null = null;
+  private hoveredCore = false;
   private pointerX = 0;
   private pointerY = 0;
   private energyBoost = 0;
@@ -97,6 +125,19 @@ export class PortfolioScene {
 
     const initialFinish = FINISHES[0];
 
+    this.cameraPosCurve = new THREE.CatmullRomCurve3(
+      JOURNEY_STOPS.map((s) => new THREE.Vector3(...s.cameraPosition)),
+      false,
+      'catmullrom',
+      0.45
+    );
+    this.cameraTargetCurve = new THREE.CatmullRomCurve3(
+      JOURNEY_STOPS.map((s) => new THREE.Vector3(...s.cameraTarget)),
+      false,
+      'catmullrom',
+      0.45
+    );
+
     // 1. Renderer setup with Software WebGL Guard & ACES Filmic Color Pipeline
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -104,7 +145,7 @@ export class PortfolioScene {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
@@ -116,10 +157,10 @@ export class PortfolioScene {
     );
     container.appendChild(this.renderer.domElement);
 
-    // 2. Scene, Horizon Fog & Studio RoomEnvironment Reflections
+    // 2. Scene, Soft Atmospheric Horizon Fog & Studio RoomEnvironment Reflections
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(initialFinish.backgroundHex);
-    this.scene.fog = new THREE.FogExp2(initialFinish.backgroundHex, 0.03);
+    this.scene.fog = new THREE.FogExp2(initialFinish.backgroundHex, 0.011);
 
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -128,42 +169,39 @@ export class PortfolioScene {
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // 3. Perspective Camera & Smooth OrbitControls
+    // 3. Perspective Camera & OrbitControls (scroll zoom disabled so scroll pilots the 3D journey)
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 120);
-    this.camera.position.set(0, 3.4, 9.6);
+    this.camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 240);
+    this.camera.position.set(...JOURNEY_STOPS[0].cameraPosition);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 0.3, 0);
+    this.controls.target.set(...JOURNEY_STOPS[0].cameraTarget);
     this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.055;
+    this.controls.dampingFactor = 0.06;
+    this.controls.enableZoom = false;
     this.controls.enablePan = false;
-    this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 16.5;
     this.controls.minPolarAngle = 0.2;
     this.controls.maxPolarAngle = Math.PI * 0.48;
     this.controls.rotateSpeed = 0.65;
-    this.controls.zoomSpeed = 0.8;
 
-    // Cancel scripted camera transition immediately when user interacts
     this.controls.addEventListener('start', () => {
-      this.isAnimatingCamera = false;
+      this.navMode = 'manual';
       this.callbacks.onUserInteract();
     });
 
     // 4. Balanced 3-Point Studio Lighting + Warm/Cool Contrast
-    const hemiLight = new THREE.HemisphereLight(0x94b8e8, 0x111520, 0.72);
+    const hemiLight = new THREE.HemisphereLight(0x9fbce4, 0x111520, 0.78);
     this.scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.85);
+    const keyLight = new THREE.DirectionalLight(0xfff2de, 1.9);
     keyLight.position.set(7, 11, 8);
     if (!this.isSoftwareGl) {
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 28;
-      const d = 8.5;
+      const d = 9;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
@@ -173,36 +211,37 @@ export class PortfolioScene {
     }
     this.scene.add(keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(initialFinish.accentHex, 1.35);
+    this.rimLight = new THREE.DirectionalLight(initialFinish.accentHex, 1.45);
     this.rimLight.position.set(-7, 5, -8);
     this.scene.add(this.rimLight);
 
     this.accentPointLight = new THREE.PointLight(
       initialFinish.accentHex,
-      4.5,
-      14,
-      1.6
+      4.2,
+      16,
+      1.5
     );
-    this.accentPointLight.position.set(0, 0.6, 0);
+    this.accentPointLight.position.set(0, 0.7, 0);
     this.scene.add(this.accentPointLight);
 
-    // Studio Area Softboxes on GPU devices
     if (!this.isSoftwareGl) {
       RectAreaLightUniformsLib.init();
-      this.softboxA = new THREE.RectAreaLight(0xfff4e0, 2.6, 5, 2.2);
-      this.softboxA.position.set(5.5, 4.2, 4.5);
+      this.softboxA = new THREE.RectAreaLight(0xfff4e0, 2.8, 5.5, 2.4);
+      this.softboxA.position.set(5.5, 4.4, 4.8);
       this.softboxA.lookAt(0, 0.4, 0);
       this.scene.add(this.softboxA);
 
-      this.softboxB = new THREE.RectAreaLight(0x7dd3fc, 1.9, 5, 2.2);
-      this.softboxB.position.set(-5.8, 3.2, -3.5);
+      this.softboxB = new THREE.RectAreaLight(0x93b8e8, 2.0, 5.5, 2.4);
+      this.softboxB.position.set(-5.8, 3.4, -3.8);
       this.softboxB.lookAt(0, 0.4, 0);
       this.scene.add(this.softboxB);
     }
 
-    // 5. Build Procedural Textures & 3D World Subsystems
+    // 5. Build Living World Subsystems
     const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createProceduralTextures(maxAnisotropy);
+    this.skyRig = createSkyAtmosphere(initialFinish);
+    this.horizonRig = createDistantHorizon(initialFinish);
     this.terrainRig = createTerrainField(initialFinish);
     this.coreRig = createNeuralCore(
       initialFinish,
@@ -211,17 +250,19 @@ export class PortfolioScene {
     );
     this.nodesRig = createOrbitalNodes(initialFinish);
 
+    this.scene.add(this.skyRig.group);
+    this.scene.add(this.horizonRig.group);
     this.scene.add(this.terrainRig.group);
     this.scene.add(this.coreRig.group);
     this.scene.add(this.nodesRig.group);
 
-    // 6. Raycaster dedicated to Layer 1 hit proxies
+    // 6. Raycaster dedicated to Layer 1 interactive proxies (7 orbital lenses + central core)
+    this.interactiveMeshes = [...this.nodesRig.hitMeshes, this.coreRig.coreHitMesh];
     this.raycaster = new THREE.Raycaster();
     this.raycaster.layers.set(1);
 
     this.clock = new THREE.Clock();
 
-    // Pre-warm shaders on GPU
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
@@ -234,6 +275,7 @@ export class PortfolioScene {
     window.addEventListener('resize', this.handleResize);
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.handlePointerMove);
+    el.addEventListener('pointerleave', this.handlePointerLeave);
     el.addEventListener('pointerdown', this.handlePointerDown);
     el.addEventListener('pointerup', this.handlePointerUp);
     el.addEventListener('webglcontextlost', this.handleContextLost, false);
@@ -265,6 +307,10 @@ export class PortfolioScene {
     this.renderer.setSize(width, height);
   };
 
+  private handlePointerLeave = (): void => {
+    this.terrainRig.setPointerWorld(0, 0, false);
+  };
+
   private handlePointerMove = (event: PointerEvent): void => {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -272,40 +318,50 @@ export class PortfolioScene {
     this.pointerX = nx;
     this.pointerY = ny;
 
-    // Throttle raycasting to ~24Hz for smooth performance
     const now = performance.now();
-    if (now - this.lastRaycastTime < 42) return;
+    if (now - this.lastRaycastTime < 32) return;
     this.lastRaycastTime = now;
 
     _pointerNdc.set(nx, ny);
     this.raycaster.setFromCamera(_pointerNdc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.nodesRig.hitMeshes, false);
 
-    const nextHover: NodeChapterId | null =
-      hits.length > 0
-        ? ((hits[0].object.userData.nodeId as NodeChapterId) ?? null)
+    // Live interactive floor ripple ray-plane intersection
+    if (this.raycaster.ray.intersectPlane(_floorPlane, _floorHit)) {
+      this.terrainRig.setPointerWorld(_floorHit.x, _floorHit.z, true);
+    } else {
+      this.terrainRig.setPointerWorld(0, 0, false);
+    }
+
+    // Check 7 orbital lenses + central core hit proxies
+    const hits = this.raycaster.intersectObjects(this.interactiveMeshes, false);
+    const topHit = hits[0]?.object;
+
+    const nextHoverNode: NodeChapterId | null =
+      topHit && topHit.userData.nodeId
+        ? (topHit.userData.nodeId as NodeChapterId)
         : null;
+    const nextHoverCore = Boolean(topHit && topHit.userData.isCore);
 
-    if (nextHover !== this.hoveredNodeId) {
-      this.hoveredNodeId = nextHover;
-      this.renderer.domElement.style.cursor = nextHover ? 'pointer' : 'grab';
-      this.callbacks.onNodeHover(nextHover);
+    if (nextHoverNode !== this.hoveredNodeId || nextHoverCore !== this.hoveredCore) {
+      this.hoveredNodeId = nextHoverNode;
+      this.hoveredCore = nextHoverCore;
+      this.renderer.domElement.style.cursor =
+        nextHoverNode || nextHoverCore ? 'pointer' : 'grab';
+      this.callbacks.onNodeHover(nextHoverNode);
     }
   };
 
   private handlePointerDown = (event: PointerEvent): void => {
     this.pointerDownPos.x = event.clientX;
     this.pointerDownPos.y = event.clientY;
-    if (!this.hoveredNodeId) {
+    if (!this.hoveredNodeId && !this.hoveredCore) {
       this.renderer.domElement.style.cursor = 'grabbing';
     }
   };
 
   private handlePointerUp = (event: PointerEvent): void => {
-    this.renderer.domElement.style.cursor = this.hoveredNodeId
-      ? 'pointer'
-      : 'grab';
-    // Ignore drags (only treat clean click < 7px movement as node selection)
+    this.renderer.domElement.style.cursor =
+      this.hoveredNodeId || this.hoveredCore ? 'pointer' : 'grab';
     const dist = Math.hypot(
       event.clientX - this.pointerDownPos.x,
       event.clientY - this.pointerDownPos.y
@@ -318,14 +374,39 @@ export class PortfolioScene {
       -((event.clientY - rect.top) / rect.height) * 2 + 1
     );
     this.raycaster.setFromCamera(_pointerNdc, this.camera);
-    const hits = this.raycaster.intersectObjects(this.nodesRig.hitMeshes, false);
+    const hits = this.raycaster.intersectObjects(this.interactiveMeshes, false);
+
     if (hits.length > 0) {
-      const nodeId = hits[0].object.userData.nodeId as NodeChapterId | undefined;
-      if (nodeId) {
+      const hitObj = hits[0].object;
+      if (hitObj.userData.nodeId) {
+        const nodeId = hitObj.userData.nodeId as NodeChapterId;
         this.callbacks.onNodeSelect(nodeId);
+        return;
+      }
+      if (hitObj.userData.isCore) {
+        // Tactile central sculpture resonance pulse + floor wave from origin!
+        this.coreRig.triggerPulse();
+        this.terrainRig.triggerShockwave(0, 0);
+        this.horizonRig.triggerPulse();
+        this.energyBoost = 1.1;
+        this.callbacks.onCorePulse();
+        return;
       }
     }
+
+    // Clicking anywhere else on the 3D obsidian floor sends an interactive shockwave ripple!
+    if (this.raycaster.ray.intersectPlane(_floorPlane, _floorHit)) {
+      this.terrainRig.triggerShockwave(_floorHit.x, _floorHit.z);
+      this.horizonRig.triggerPulse();
+      this.energyBoost = Math.max(this.energyBoost, 0.5);
+      this.callbacks.onFloorRipple();
+    }
   };
+
+  public setScrollTarget(progress: number): void {
+    this.scrollTarget = THREE.MathUtils.clamp(progress, 0, 1);
+    this.navMode = 'spline';
+  }
 
   public setExploded(value: number): void {
     this.explodedTarget = THREE.MathUtils.clamp(value, 0, 1);
@@ -340,9 +421,13 @@ export class PortfolioScene {
     }
     _rimTargetColor.setHex(finish.accentHex);
     this.accentPointLight.color.setHex(finish.accentHex);
+    this.skyRig.applyFinish(finish);
+    this.horizonRig.applyFinish(finish);
     this.terrainRig.applyFinish(finish);
     this.coreRig.applyFinish(finish);
     this.nodesRig.applyFinish(finish);
+    this.terrainRig.triggerShockwave(0, 0);
+    this.horizonRig.triggerPulse();
     this.energyBoost = 1.0;
   }
 
@@ -352,23 +437,19 @@ export class PortfolioScene {
     this.activeNodeId = null;
     _camGoalPos.set(...preset.position);
     _camGoalTarget.set(...preset.target);
-    this.isAnimatingCamera = true;
-    this.energyBoost = 0.65;
+    this.navMode = 'preset';
+    this.energyBoost = 0.7;
   }
 
-  public focusNode(nodeId: NodeChapterId | null): void {
-    this.activeNodeId = nodeId;
-    if (!nodeId) {
-      this.focusCameraPreset('orbit');
-      return;
-    }
-    const cfg = PORTFOLIO_NODES.find((n) => n.id === nodeId);
-    if (!cfg) return;
-    _camGoalPos.set(...cfg.cameraPosition);
-    _camGoalTarget.set(...cfg.cameraTarget);
-    _rimTargetColor.setHex(cfg.accentHex);
-    this.isAnimatingCamera = true;
-    this.energyBoost = 1.0;
+  private sampleRimColorAtProgress(p: number): void {
+    const totalSegs = JOURNEY_STOPS.length - 1;
+    const scaled = THREE.MathUtils.clamp(p, 0, 1) * totalSegs;
+    const idxA = Math.min(Math.floor(scaled), totalSegs - 1);
+    const idxB = idxA + 1;
+    const localT = scaled - idxA;
+    _colorA.setHex(JOURNEY_STOPS[idxA].accentHex);
+    _colorB.setHex(JOURNEY_STOPS[idxB].accentHex);
+    _rimTargetColor.copy(_colorA).lerp(_colorB, localT);
   }
 
   private afterDraw(cb: () => void): void {
@@ -400,16 +481,97 @@ export class PortfolioScene {
       const delta = Math.min(rawDelta, 0.1);
       const elapsed = this.clock.getElapsedTime();
 
-      // Smoothly decay energy pulse after transitions
-      this.energyBoost = THREE.MathUtils.damp(this.energyBoost, 0, 2.4, delta);
+      const prevScroll = this.scrollCurrent;
+      this.scrollCurrent = THREE.MathUtils.damp(
+        this.scrollCurrent,
+        this.scrollTarget,
+        this.reducedMotion ? 16 : 5.2,
+        delta
+      );
 
-      // Smooth rim light color shift
-      this.rimLight.color.lerp(_rimTargetColor, 1 - Math.exp(-3.5 * delta));
-      this.accentPointLight.intensity = 4.2 + this.energyBoost * 2.5;
+      const scrollVelocity = Math.min(
+        1,
+        (Math.abs(this.scrollCurrent - prevScroll) / Math.max(delta, 0.008)) * 1.4
+      );
+      this.energyBoost = Math.max(
+        THREE.MathUtils.damp(this.energyBoost, 0, 2.5, delta),
+        scrollVelocity * 0.95
+      );
 
-      // Smooth exponential camera choreography (cleared on arrival or user drag)
-      if (this.isAnimatingCamera) {
-        const lambda = this.reducedMotion ? 16 : 4.2;
+      const targetFov = this.reducedMotion ? 44 : 44 + scrollVelocity * 7.5;
+      if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+        this.camera.fov = THREE.MathUtils.damp(
+          this.camera.fov,
+          targetFov,
+          6,
+          delta
+        );
+        this.camera.updateProjectionMatrix();
+      }
+
+      if (this.navMode === 'spline') {
+        const u = THREE.MathUtils.clamp(this.scrollCurrent, 0, 1);
+        this.cameraPosCurve.getPoint(u, _splinePos);
+        this.cameraTargetCurve.getPoint(u, _splineTarget);
+
+        if (!this.reducedMotion) {
+          _splinePos.x += this.pointerX * 0.28;
+          _splinePos.y += this.pointerY * 0.16;
+        }
+
+        const camLambda = this.reducedMotion ? 16 : 6.8;
+        this.camera.position.x = THREE.MathUtils.damp(
+          this.camera.position.x,
+          _splinePos.x,
+          camLambda,
+          delta
+        );
+        this.camera.position.y = THREE.MathUtils.damp(
+          this.camera.position.y,
+          _splinePos.y,
+          camLambda,
+          delta
+        );
+        this.camera.position.z = THREE.MathUtils.damp(
+          this.camera.position.z,
+          _splinePos.z,
+          camLambda,
+          delta
+        );
+
+        this.controls.target.x = THREE.MathUtils.damp(
+          this.controls.target.x,
+          _splineTarget.x,
+          camLambda,
+          delta
+        );
+        this.controls.target.y = THREE.MathUtils.damp(
+          this.controls.target.y,
+          _splineTarget.y,
+          camLambda,
+          delta
+        );
+        this.controls.target.z = THREE.MathUtils.damp(
+          this.controls.target.z,
+          _splineTarget.z,
+          camLambda,
+          delta
+        );
+
+        this.sampleRimColorAtProgress(u);
+
+        const targetChapter = getChapterAtProgress(this.scrollTarget);
+        this.activeNodeId = targetChapter === 'overview' ? null : targetChapter;
+
+        if (
+          targetChapter !== this.lastReportedChapter ||
+          Math.abs(this.scrollCurrent - prevScroll) > 0.0004
+        ) {
+          this.lastReportedChapter = targetChapter;
+          this.callbacks.onScrollSync(u, targetChapter);
+        }
+      } else if (this.navMode === 'preset') {
+        const lambda = this.reducedMotion ? 16 : 4.8;
         this.camera.position.x = THREE.MathUtils.damp(
           this.camera.position.x,
           _camGoalPos.x,
@@ -452,18 +614,47 @@ export class PortfolioScene {
           this.camera.position.distanceTo(_camGoalPos) < 0.04 &&
           this.controls.target.distanceTo(_camGoalTarget) < 0.03
         ) {
-          this.isAnimatingCamera = false;
+          this.navMode = 'manual';
         }
       }
 
+      const journeyBreath =
+        Math.exp(-Math.pow((this.scrollCurrent - 0.43) / 0.14, 2)) * 0.22;
+      const effectiveExploded = Math.min(
+        1,
+        Math.max(this.explodedTarget, journeyBreath)
+      );
+
+      this.rimLight.color.lerp(_rimTargetColor, 1 - Math.exp(-3.8 * delta));
+      this.accentPointLight.intensity = 4.2 + this.energyBoost * 3.0;
+
       this.controls.update();
 
-      // Update procedural 3D subsystems
-      this.terrainRig.update(elapsed, this.reducedMotion);
+      // Update all living 3D world subsystems
+      this.skyRig.update(
+        elapsed,
+        delta,
+        this.pointerX,
+        this.pointerY,
+        scrollVelocity,
+        this.reducedMotion
+      );
+      this.horizonRig.update(
+        elapsed,
+        delta,
+        scrollVelocity,
+        this.reducedMotion
+      );
+      this.terrainRig.update(
+        elapsed,
+        delta,
+        scrollVelocity,
+        this.reducedMotion
+      );
       this.coreRig.update(
         elapsed,
         delta,
-        this.explodedTarget,
+        effectiveExploded,
         this.pointerX,
         this.pointerY,
         this.energyBoost,
@@ -472,7 +663,7 @@ export class PortfolioScene {
       this.nodesRig.update(
         elapsed,
         delta,
-        this.explodedTarget,
+        effectiveExploded,
         this.activeNodeId,
         this.hoveredNodeId,
         this.reducedMotion
@@ -480,7 +671,6 @@ export class PortfolioScene {
 
       this.renderer.render(this.scene, this.camera);
 
-      // Push 3D-projected beacon screen positions for semantic DOM overlays (~30Hz)
       const now = performance.now();
       if (now - this.lastLabelPushTime > 32) {
         this.lastLabelPushTime = now;
@@ -512,12 +702,15 @@ export class PortfolioScene {
     window.removeEventListener('resize', this.handleResize);
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this.handlePointerMove);
+    el.removeEventListener('pointerleave', this.handlePointerLeave);
     el.removeEventListener('pointerdown', this.handlePointerDown);
     el.removeEventListener('pointerup', this.handlePointerUp);
     el.removeEventListener('webglcontextlost', this.handleContextLost);
     el.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.controls.dispose();
+    this.skyRig.dispose();
+    this.horizonRig.dispose();
     this.terrainRig.dispose();
     this.coreRig.dispose();
     this.nodesRig.dispose();

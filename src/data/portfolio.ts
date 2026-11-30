@@ -157,45 +157,45 @@ export const HOBBIES: HobbyItem[] = rawPortfolio.hobbies;
 export const FINISHES: FinishConfig[] = [
   {
     id: 'obsidian-amber',
-    label: 'Obsidienne & Ambre',
-    swatchPrimary: '#181D2B',
-    swatchAccent: '#F59E0B',
-    backgroundHex: 0x07090f,
-    metalHex: 0xb8c4d6,
-    darkChassisHex: 0x161b26,
-    accentHex: 0xf59e0b,
-    secondaryHex: 0x38bdf8,
-    coreHex: 0x1e293b,
-    glassTintHex: 0xcbe4ff,
-    accentCss: '#F59E0B',
+    label: 'Obsidienne & Champagne',
+    swatchPrimary: '#14171F',
+    swatchAccent: '#D8B26E',
+    backgroundHex: 0x090b10,
+    metalHex: 0xcbd2dd,
+    darkChassisHex: 0x151821,
+    accentHex: 0xd8b26e,
+    secondaryHex: 0x8ea4c8,
+    coreHex: 0x1b202c,
+    glassTintHex: 0xeaf0f8,
+    accentCss: '#D8B26E',
   },
   {
     id: 'polar-titanium',
-    label: 'Titane Polaire',
-    swatchPrimary: '#243044',
-    swatchAccent: '#38BDF8',
-    backgroundHex: 0x080c14,
-    metalHex: 0xdbe6f5,
-    darkChassisHex: 0x1c2536,
-    accentHex: 0x38bdf8,
-    secondaryHex: 0x818cf8,
-    coreHex: 0x172554,
-    glassTintHex: 0xe0f2fe,
-    accentCss: '#38BDF8',
+    label: 'Titane & Platine',
+    swatchPrimary: '#1E2430',
+    swatchAccent: '#93B8E8',
+    backgroundHex: 0x090c12,
+    metalHex: 0xe3e8f0,
+    darkChassisHex: 0x1b212e,
+    accentHex: 0x93b8e8,
+    secondaryHex: 0xc2cde0,
+    coreHex: 0x1e293b,
+    glassTintHex: 0xf0f6ff,
+    accentCss: '#93B8E8',
   },
   {
     id: 'carbon-gold',
-    label: 'Carbone & Or',
-    swatchPrimary: '#1C1917',
-    swatchAccent: '#EAB308',
-    backgroundHex: 0x090807,
-    metalHex: 0xd6cfc7,
-    darkChassisHex: 0x1c1917,
-    accentHex: 0xeab308,
-    secondaryHex: 0xf97316,
-    coreHex: 0x292524,
-    glassTintHex: 0xfef3c7,
-    accentCss: '#EAB308',
+    label: 'Graphite & Bronze',
+    swatchPrimary: '#181614',
+    swatchAccent: '#C5935A',
+    backgroundHex: 0x0b0908,
+    metalHex: 0xd9d2c9,
+    darkChassisHex: 0x1b1815,
+    accentHex: 0xc5935a,
+    secondaryHex: 0x9c8b7a,
+    coreHex: 0x241f1b,
+    glassTintHex: 0xf8efe2,
+    accentCss: '#C5935A',
   },
 ];
 
@@ -220,7 +220,46 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   },
 ];
 
-export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
+function buildBeaconCamera(
+  orbitRadius: number,
+  orbitAngle: number,
+  orbitHeight: number
+): {
+  cameraPosition: [number, number, number];
+  cameraTarget: [number, number, number];
+} {
+  const bx = Math.cos(orbitAngle) * orbitRadius;
+  const by = orbitHeight + 0.42;
+  const bz = Math.sin(orbitAngle) * orbitRadius;
+
+  // Outward radial unit vector from core through beacon
+  const outX = Math.cos(orbitAngle);
+  const outZ = Math.sin(orbitAngle);
+
+  // Screen-right unit vector when looking inward from outside (-outDir × up)
+  const rightX = Math.sin(orbitAngle);
+  const rightZ = -Math.cos(orbitAngle);
+
+  // Camera sits directly outside the beacon looking inward toward beacon + core
+  const camDistOut = 3.55;
+  const camPos: [number, number, number] = [
+    Number((bx + outX * camDistOut + rightX * 0.45).toFixed(3)),
+    Number((by + 0.65).toFixed(3)),
+    Number((bz + outZ * camDistOut + rightZ * 0.45).toFixed(3)),
+  ];
+
+  // Shift look-at target slightly toward screen-right so the beacon sits prominently
+  // in the open left-center stage, completely clear of the right-side chapter drawer
+  const camTarget: [number, number, number] = [
+    Number((bx * 0.78 + rightX * 0.92).toFixed(3)),
+    Number((by - 0.08).toFixed(3)),
+    Number((bz * 0.78 + rightZ * 0.92).toFixed(3)),
+  ];
+
+  return { cameraPosition: camPos, cameraTarget: camTarget };
+}
+
+const RAW_NODES: Omit<PortfolioNodeConfig, 'cameraPosition' | 'cameraTarget'>[] = [
   {
     id: 'me',
     index: '01',
@@ -229,9 +268,7 @@ export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
     subtitle: `${PROFILE.role} · Architecture & Ingénierie IA`,
     orbitRadius: 4.15,
     orbitAngle: -Math.PI * 0.5,
-    orbitHeight: 1.05,
-    cameraPosition: [0.6, 2.2, 6.8],
-    cameraTarget: [0, 0.7, -1.6],
+    orbitHeight: 0.95,
     accentHex: 0xf59e0b,
   },
   {
@@ -240,11 +277,9 @@ export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
     shortLabel: 'Expériences',
     title: 'Parcours Professionnel',
     subtitle: 'Leadership technique, plateformes critiques et pipelines CI/CD',
-    orbitRadius: 4.5,
-    orbitAngle: -Math.PI * 0.14,
+    orbitRadius: 4.45,
+    orbitAngle: -Math.PI * 0.21,
     orbitHeight: 0.45,
-    cameraPosition: [5.9, 2.0, 4.1],
-    cameraTarget: [1.8, 0.35, -0.5],
     accentHex: 0x38bdf8,
   },
   {
@@ -254,10 +289,8 @@ export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
     title: 'Compétences IT & IA',
     subtitle: 'Écosystème TypeScript, Vue 3, Cloud Native & systèmes intelligents',
     orbitRadius: 4.35,
-    orbitAngle: Math.PI * 0.22,
-    orbitHeight: -0.25,
-    cameraPosition: [4.8, 1.5, 6.2],
-    cameraTarget: [1.4, 0.0, 1.4],
+    orbitAngle: Math.PI * 0.08,
+    orbitHeight: -0.1,
     accentHex: 0xf59e0b,
   },
   {
@@ -267,10 +300,8 @@ export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
     title: 'Formation Académique',
     subtitle: 'Ingénierie informatique, systèmes distribués et fondations mathématiques',
     orbitRadius: 4.2,
-    orbitAngle: Math.PI * 0.58,
-    orbitHeight: 0.8,
-    cameraPosition: [-1.4, 2.6, 7.2],
-    cameraTarget: [-0.6, 0.5, 1.7],
+    orbitAngle: Math.PI * 0.37,
+    orbitHeight: 0.75,
     accentHex: 0x60a5fa,
   },
   {
@@ -279,11 +310,9 @@ export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
     shortLabel: 'Certifications',
     title: 'Certifications & Standards',
     subtitle: 'Cloud, DevOps, sécurité applicative et excellence opérationnelle',
-    orbitRadius: 4.45,
-    orbitAngle: Math.PI * 0.92,
-    orbitHeight: 0.1,
-    cameraPosition: [-6.1, 1.9, 4.6],
-    cameraTarget: [-1.9, 0.2, 0.5],
+    orbitRadius: 4.4,
+    orbitAngle: Math.PI * 0.66,
+    orbitHeight: 0.15,
     accentHex: 0xfbbf24,
   },
   {
@@ -292,11 +321,9 @@ export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
     shortLabel: 'Langues',
     title: 'Langues & Communication',
     subtitle: 'Collaboration technique internationale et rédaction d’architecture',
-    orbitRadius: 4.1,
-    orbitAngle: Math.PI * 1.26,
-    orbitHeight: 1.15,
-    cameraPosition: [-5.3, 2.7, -3.5],
-    cameraTarget: [-1.5, 0.65, -1.2],
+    orbitRadius: 4.15,
+    orbitAngle: Math.PI * 0.95,
+    orbitHeight: 0.95,
     accentHex: 0x38bdf8,
   },
   {
@@ -306,13 +333,64 @@ export const PORTFOLIO_NODES: PortfolioNodeConfig[] = [
     title: 'Exploration & Passions',
     subtitle: 'Veille IA, graphisme temps réel, open-source et sport d’endurance',
     orbitRadius: 4.3,
-    orbitAngle: Math.PI * 1.62,
-    orbitHeight: -0.15,
-    cameraPosition: [2.2, 2.3, -6.7],
-    cameraTarget: [0.8, 0.1, -1.8],
+    orbitAngle: Math.PI * 1.24,
+    orbitHeight: 0.1,
     accentHex: 0xf59e0b,
   },
 ];
+
+export const PORTFOLIO_NODES: PortfolioNodeConfig[] = RAW_NODES.map((node) => ({
+  ...node,
+  ...buildBeaconCamera(node.orbitRadius, node.orbitAngle, node.orbitHeight),
+}));
+
+export interface JourneyStop {
+  id: ChapterId;
+  index: string;
+  label: string;
+  progress: number;
+  cameraPosition: [number, number, number];
+  cameraTarget: [number, number, number];
+  accentHex: number;
+}
+
+export const JOURNEY_STOPS: JourneyStop[] = [
+  {
+    id: 'overview',
+    index: '00',
+    label: 'Accueil',
+    progress: 0,
+    cameraPosition: [0, 3.3, 9.6],
+    cameraTarget: [0, 0.35, 0],
+    accentHex: 0xf59e0b,
+  },
+  ...PORTFOLIO_NODES.map((node, idx) => ({
+    id: node.id as ChapterId,
+    index: node.index,
+    label: node.shortLabel,
+    progress: (idx + 1) / PORTFOLIO_NODES.length,
+    cameraPosition: node.cameraPosition,
+    cameraTarget: node.cameraTarget,
+    accentHex: node.accentHex,
+  })),
+];
+
+export function getStopProgress(id: ChapterId): number {
+  return JOURNEY_STOPS.find((s) => s.id === id)?.progress ?? 0;
+}
+
+export function getChapterAtProgress(progress: number): ChapterId {
+  let closest = JOURNEY_STOPS[0];
+  let minDiff = Math.abs(progress - closest.progress);
+  for (let i = 1; i < JOURNEY_STOPS.length; i++) {
+    const diff = Math.abs(progress - JOURNEY_STOPS[i].progress);
+    if (diff < minDiff) {
+      minDiff = diff;
+      closest = JOURNEY_STOPS[i];
+    }
+  }
+  return closest.id;
+}
 
 /**
  * Dynamically synchronizes canonical URL, og:url, title, meta description,

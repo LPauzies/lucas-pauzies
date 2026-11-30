@@ -12,14 +12,15 @@ import {
 import {
   CAMERA_PRESETS,
   FINISHES,
-  PORTFOLIO_NODES,
+  JOURNEY_STOPS,
   type CameraPresetId,
   type ChapterId,
   type FinishId,
 } from '../data/portfolio';
 
-defineProps<{
+const props = defineProps<{
   activeChapter: ChapterId;
+  scrollProgress: number;
   exploded: number;
   finish: FinishId;
   cameraPreset: CameraPresetId;
@@ -41,11 +42,15 @@ function onSliderInput(event: Event) {
   const target = event.target as HTMLInputElement;
   emit('update:exploded', Number(target.value));
 }
+
+function isPassed(stopProgress: number): boolean {
+  return props.scrollProgress >= stopProgress - 0.025;
+}
 </script>
 
 <template>
   <div
-    class="fixed bottom-4 left-1/2 z-30 w-[min(960px,95vw)] -translate-x-1/2 flex flex-col items-center pointer-events-none"
+    class="fixed bottom-4 left-1/2 z-30 w-[min(980px,95vw)] -translate-x-1/2 flex flex-col items-center pointer-events-none"
   >
     <!-- Collapsible Zen Mode Toggle Tab -->
     <button
@@ -68,66 +73,92 @@ function onSliderInput(event: Event) {
       :class="
         hudHidden
           ? 'translate-y-[120%] opacity-0 pointer-events-none max-h-0 border-transparent'
-          : 'translate-y-0 opacity-100 max-h-64'
+          : 'translate-y-0 opacity-100 max-h-72'
       "
     >
-      <!-- Row 1: Chapter Navigation Strip -->
-      <div
-        class="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/8 overflow-x-auto"
-      >
-        <div class="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            class="px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-            :class="
-              activeChapter === 'overview'
-                ? 'bg-white/12 text-white'
-                : 'text-slate-400 hover:text-white hover:bg-white/6'
-            "
-            @click="emit('select-chapter', 'overview')"
-          >
-            Vue globale
-          </button>
+      <!-- Row 1: Interactive Fil d'Ariane Timeline with Live Scroll Progress Track -->
+      <div class="px-4 pt-3 pb-2.5 border-b border-white/8">
+        <div class="flex items-center justify-between gap-3">
+          <div class="relative flex-1 overflow-x-auto pb-0.5">
+            <!-- Continuous Background Rail + Live Luminous Fill -->
+            <div
+              class="hidden md:block absolute left-4 right-4 top-[11px] h-[2px] bg-white/10 rounded-full pointer-events-none"
+              aria-hidden="true"
+            >
+              <div
+                class="h-full bg-amber-400 rounded-full origin-left"
+                :style="{
+                  transform: `scaleX(${Math.min(1, Math.max(0, scrollProgress))})`,
+                }"
+              />
+            </div>
 
-          <button
-            v-for="node in PORTFOLIO_NODES"
-            :key="node.id"
-            type="button"
-            class="px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-            :class="
-              activeChapter === node.id
-                ? 'bg-amber-400 text-[#07090F] font-semibold'
-                : 'text-slate-400 hover:text-white hover:bg-white/6'
-            "
-            @click="emit('select-chapter', node.id)"
-          >
-            <span
-              class="font-mono-tabular text-[10px] mr-1"
-              :class="
-                activeChapter === node.id ? 'text-[#07090F]/70' : 'text-slate-500'
-              "
-              >{{ node.index }}</span
-            >{{ node.shortLabel }}
-          </button>
-        </div>
+            <!-- Breadcrumb Milestones -->
+            <ol
+              class="relative flex items-center justify-between gap-1.5 min-w-[620px]"
+              aria-label="Fil d'Ariane interactif des chapitres"
+            >
+              <li
+                v-for="stop in JOURNEY_STOPS"
+                :key="stop.id"
+                class="flex flex-col items-center"
+              >
+                <button
+                  type="button"
+                  class="group flex flex-col items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  :aria-current="activeChapter === stop.id ? 'step' : undefined"
+                  @click="emit('select-chapter', stop.id)"
+                >
+                  <!-- Milestone Marker -->
+                  <span
+                    class="w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center transition-transform duration-150"
+                    :class="
+                      activeChapter === stop.id
+                        ? 'bg-amber-400 border-amber-200 scale-125'
+                        : isPassed(stop.progress)
+                          ? 'bg-[#0B0E17] border-amber-400'
+                          : 'bg-[#0B0E17] border-slate-600 group-hover:border-slate-300'
+                    "
+                  />
+                  <!-- Milestone Label -->
+                  <span
+                    class="text-[11px] font-medium transition-colors"
+                    :class="
+                      activeChapter === stop.id
+                        ? 'text-amber-300 font-semibold'
+                        : isPassed(stop.progress)
+                          ? 'text-slate-200 group-hover:text-white'
+                          : 'text-slate-500 group-hover:text-slate-200'
+                    "
+                  >
+                    {{ stop.label }}
+                  </span>
+                </button>
+              </li>
+            </ol>
+          </div>
 
-        <div class="hidden sm:flex items-center gap-1 shrink-0 pl-2 border-l border-white/8">
-          <button
-            type="button"
-            aria-label="Chapitre précédent"
-            class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/8 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-            @click="emit('step-chapter', -1)"
+          <!-- Prev / Next Quick Stepper -->
+          <div
+            class="hidden sm:flex items-center gap-1 shrink-0 pl-2.5 border-l border-white/8"
           >
-            <ChevronLeft class="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Chapitre suivant"
-            class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/8 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-            @click="emit('step-chapter', 1)"
-          >
-            <ChevronRight class="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              aria-label="Étape précédente"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/8 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              @click="emit('step-chapter', -1)"
+            >
+              <ChevronLeft class="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Étape suivante"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/8 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              @click="emit('step-chapter', 1)"
+            >
+              <ChevronRight class="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -190,7 +221,9 @@ function onSliderInput(event: Event) {
 
         <!-- Camera Presets -->
         <div class="flex items-center gap-1 shrink-0">
-          <Camera class="w-3.5 h-3.5 text-slate-400 mr-1 hidden sm:block shrink-0" />
+          <Camera
+            class="w-3.5 h-3.5 text-slate-400 mr-1 hidden sm:block shrink-0"
+          />
           <button
             v-for="preset in CAMERA_PRESETS"
             :key="preset.id"

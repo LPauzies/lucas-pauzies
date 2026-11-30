@@ -41,13 +41,13 @@ export interface OrbitalNodesRig {
 interface NodeInstance {
   config: PortfolioNodeConfig;
   root: THREE.Group;
-  frame: THREE.Mesh;
-  ring: THREE.Mesh;
-  core: THREE.Mesh;
-  coreMat: THREE.MeshStandardMaterial;
+  outerRing: THREE.Mesh;
+  innerRing: THREE.Mesh;
+  pearl: THREE.Mesh;
+  pearlMat: THREE.MeshStandardMaterial;
   conduitMat: THREE.MeshBasicMaterial;
-  beamMat: THREE.MeshBasicMaterial;
-  groundRing: THREE.Mesh;
+  threadMat: THREE.MeshBasicMaterial;
+  groundOuterRing: THREE.Mesh;
   groundRingMat: THREE.MeshBasicMaterial;
   curve: THREE.CatmullRomCurve3;
   basePos: THREE.Vector3;
@@ -60,6 +60,15 @@ const _vec3B = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
 
+/**
+ * 7 Jewel-Like Precision Optical Lenses orbiting the central sculpture:
+ * - High-segment satin obsidian outer bezel ring (96 segments)
+ * - Ultra-thin brushed champagne-gold meridian hair-ring (96 segments)
+ * - Smooth high-res optical glass lens housing (48x48 SphereGeometry)
+ * - Luminous interior pearl core (32x32 SphereGeometry)
+ * - Hairline silk-thin optical fiber arc + gently gliding micro-pearls
+ * - Refined ambient micro-particle dust field (160 smooth micro-spheres)
+ */
 export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
   const group = new THREE.Group();
   const hitMeshes: THREE.Mesh[] = [];
@@ -70,44 +79,56 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
     return item;
   };
 
-  // Shared geometries for the 7 multi-part spatial beacons
-  const frameGeo = track(new THREE.OctahedronGeometry(0.32, 0));
-  const frameEdgesGeo = track(new THREE.EdgesGeometry(frameGeo));
-  const haloRingGeo = track(new THREE.TorusGeometry(0.46, 0.018, 12, 48));
-  const corePrismGeo = track(new THREE.OctahedronGeometry(0.16, 0));
-  const hitSphereGeo = track(new THREE.SphereGeometry(0.68, 12, 12));
-  const groundRingGeo = track(new THREE.RingGeometry(0.28, 0.34, 32));
-  groundRingGeo.rotateX(-Math.PI / 2);
+  // High-precision smooth shared geometries (zero blocky octahedrons)
+  const outerRingGeo = track(new THREE.TorusGeometry(0.36, 0.014, 24, 96));
+  const innerRingGeo = track(new THREE.TorusGeometry(0.28, 0.007, 20, 96));
+  const glassLensGeo = track(new THREE.SphereGeometry(0.16, 48, 48));
+  const pearlGeo = track(new THREE.SphereGeometry(0.062, 32, 32));
+  const hitSphereGeo = track(new THREE.SphereGeometry(0.66, 12, 12));
 
-  const frameMat = track(
-    new THREE.MeshStandardMaterial({
-      color: finish.darkChassisHex,
-      roughness: 0.65,
-      metalness: 0.35,
-      flatShading: true,
-    })
-  );
-  const frameWireMat = track(
-    new THREE.LineBasicMaterial({
-      color: finish.metalHex,
-      transparent: true,
-      opacity: 0.55,
-    })
-  );
-  const haloRingMat = track(
+  const groundOuterGeo = track(new THREE.RingGeometry(0.26, 0.276, 64));
+  groundOuterGeo.rotateX(-Math.PI / 2);
+  const groundInnerGeo = track(new THREE.RingGeometry(0.11, 0.122, 64));
+  groundInnerGeo.rotateX(-Math.PI / 2);
+
+  const outerBezelMat = track(
     new THREE.MeshPhysicalMaterial({
-      color: finish.metalHex,
-      metalness: 0.92,
-      roughness: 0.2,
+      color: finish.darkChassisHex,
+      roughness: 0.45,
+      metalness: 0.4,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.2,
     })
   );
+
+  const innerGoldMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: finish.accentHex,
+      metalness: 0.95,
+      roughness: 0.16,
+      clearcoat: 0.6,
+    })
+  );
+
+  const glassLensMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: finish.glassTintHex,
+      metalness: 0.05,
+      roughness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    })
+  );
+
   const hitMat = track(
     new THREE.MeshBasicMaterial({
       visible: false,
     })
   );
 
-  // Build each of the 7 interactive architectural beacons + curved neural conduits
   PORTFOLIO_NODES.forEach((cfg) => {
     const x = Math.cos(cfg.orbitAngle) * cfg.orbitRadius;
     const z = Math.sin(cfg.orbitAngle) * cfg.orbitRadius;
@@ -118,88 +139,94 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
     root.position.copy(basePos);
     group.add(root);
 
-    // Part 1: Matte carbon faceted housing + hairline cage
-    const frame = new THREE.Mesh(frameGeo, frameMat);
-    frame.castShadow = true;
-    const frameWire = new THREE.LineSegments(frameEdgesGeo, frameWireMat);
-    frameWire.scale.setScalar(1.04);
-    frame.add(frameWire);
-    root.add(frame);
+    // Part 1: Satin obsidian precision outer bezel ring
+    const outerRing = new THREE.Mesh(outerRingGeo, outerBezelMat);
+    outerRing.rotation.x = Math.PI * 0.22;
+    outerRing.castShadow = true;
+    root.add(outerRing);
 
-    // Part 2: Brushed titanium gyroscopic ring
-    const ring = new THREE.Mesh(haloRingGeo, haloRingMat);
-    ring.rotation.x = Math.PI * 0.35;
-    root.add(ring);
+    // Part 2: Ultra-fine brushed champagne-gold meridian ring
+    const innerRing = new THREE.Mesh(innerRingGeo, innerGoldMat);
+    innerRing.rotation.y = Math.PI * 0.35;
+    innerRing.rotation.x = -Math.PI * 0.18;
+    root.add(innerRing);
 
-    // Part 3: Luminous crystalline focal prism
-    const coreMat = track(
+    // Part 3: Smooth optical glass lens sphere
+    const glassLens = new THREE.Mesh(glassLensGeo, glassLensMat);
+    glassLens.renderOrder = 5;
+    root.add(glassLens);
+
+    // Part 4: Warm luminous interior pearl
+    const pearlMat = track(
       new THREE.MeshStandardMaterial({
-        color: cfg.accentHex,
-        emissive: cfg.accentHex,
-        emissiveIntensity: 1.6,
+        color: finish.accentHex,
+        emissive: finish.accentHex,
+        emissiveIntensity: 1.35,
         roughness: 0.15,
         metalness: 0.2,
       })
     );
-    const core = new THREE.Mesh(corePrismGeo, coreMat);
-    root.add(core);
+    const pearl = new THREE.Mesh(pearlGeo, pearlMat);
+    root.add(pearl);
 
-    // Part 4: Invisible raycast proxy sphere on Layer 1
+    // Part 5: Invisible raycast proxy sphere on Layer 1
     const hitMesh = new THREE.Mesh(hitSphereGeo, hitMat);
     hitMesh.layers.set(1);
     hitMesh.userData.nodeId = cfg.id;
     root.add(hitMesh);
     hitMeshes.push(hitMesh);
 
-    // Vertical laser plumb line down to tactical terrain basin (y = -2.21)
-    const beamHeight = y - -2.21;
-    const beamGeo = track(
-      new THREE.CylinderGeometry(0.008, 0.008, Math.max(0.2, beamHeight), 6)
+    // Whisper-thin vertical plumb thread anchoring the lens to the gallery basin
+    const threadHeight = y - -2.22;
+    const threadGeo = track(
+      new THREE.CylinderGeometry(0.0028, 0.0028, Math.max(0.2, threadHeight), 8)
     );
-    const beamMat = track(
+    const threadMat = track(
       new THREE.MeshBasicMaterial({
-        color: finish.accentHex,
+        color: finish.metalHex,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.16,
         depthWrite: false,
       })
     );
-    const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-    beamMesh.position.set(x, -2.21 + beamHeight * 0.5, z);
-    group.add(beamMesh);
+    const threadMesh = new THREE.Mesh(threadGeo, threadMat);
+    threadMesh.position.set(x, -2.22 + threadHeight * 0.5, z);
+    group.add(threadMesh);
 
-    // Ground tactical anchor ring on the basin floor
+    // Delicate double-ring brass floor medallion beneath each station
     const groundRingMat = track(
       new THREE.MeshBasicMaterial({
         color: finish.accentHex,
         transparent: true,
-        opacity: 0.35,
+        opacity: 0.28,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
-    const groundRing = new THREE.Mesh(groundRingGeo, groundRingMat);
-    groundRing.position.set(x, -2.19, z);
-    group.add(groundRing);
+    const groundOuterRing = new THREE.Mesh(groundOuterGeo, groundRingMat);
+    groundOuterRing.position.set(x, -2.21, z);
+    const groundInnerRing = new THREE.Mesh(groundInnerGeo, groundRingMat);
+    groundOuterRing.add(groundInnerRing);
+    group.add(groundOuterRing);
 
-    // Curved fiber-optic neural conduit from central core to this beacon
+    // Graceful silk-fine curved optical filament from central astrolabe to station
     const startPt = new THREE.Vector3(
-      Math.cos(cfg.orbitAngle) * 1.45,
+      Math.cos(cfg.orbitAngle) * 1.48,
       0.42,
-      Math.sin(cfg.orbitAngle) * 1.45
+      Math.sin(cfg.orbitAngle) * 1.48
     );
     const midPt = new THREE.Vector3(
-      x * 0.55,
-      (0.42 + y) * 0.5 + 0.55,
-      z * 0.55
+      x * 0.56,
+      (0.42 + y) * 0.5 + 0.42,
+      z * 0.56
     );
     const curve = new THREE.CatmullRomCurve3([startPt, midPt, basePos.clone()]);
-    const conduitGeo = track(new THREE.TubeGeometry(curve, 36, 0.013, 8, false));
+    const conduitGeo = track(new THREE.TubeGeometry(curve, 56, 0.0055, 10, false));
     const conduitMat = track(
       new THREE.MeshBasicMaterial({
         color: finish.accentHex,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.18,
         depthWrite: false,
       })
     );
@@ -209,13 +236,13 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
     nodeInstances.push({
       config: cfg,
       root,
-      frame,
-      ring,
-      core,
-      coreMat,
+      outerRing,
+      innerRing,
+      pearl,
+      pearlMat,
       conduitMat,
-      beamMat,
-      groundRing,
+      threadMat,
+      groundOuterRing,
       groundRingMat,
       curve,
       basePos,
@@ -224,11 +251,11 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
   });
 
   // =========================================================================
-  // INSTANCED SYNAPTIC DATA PULSES TRAVELING ALONG THE 7 CONDUITS (28 pulses)
+  // INSTANCED GLIDING LIGHT PEARLS ALONG THE 7 FILAMENTS (21 refined pearls)
   // =========================================================================
-  const pulsesPerConduit = 4;
+  const pulsesPerConduit = 3;
   const totalPulses = PORTFOLIO_NODES.length * pulsesPerConduit;
-  const pulseGeo = track(new THREE.OctahedronGeometry(0.048, 0));
+  const pulseGeo = track(new THREE.SphereGeometry(0.024, 16, 16));
   const pulseMat = track(
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -237,10 +264,7 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
   const pulseInstanced = new THREE.InstancedMesh(pulseGeo, pulseMat, totalPulses);
   pulseInstanced.frustumCulled = false;
   for (let i = 0; i < totalPulses; i++) {
-    const nodeIdx = Math.floor(i / pulsesPerConduit);
-    _color.setHex(
-      nodeIdx % 2 === 0 ? finish.accentHex : finish.secondaryHex
-    );
+    _color.setHex(i % 2 === 0 ? finish.accentHex : finish.metalHex);
     pulseInstanced.setColorAt(i, _color);
   }
   if (pulseInstanced.instanceColor) {
@@ -249,46 +273,37 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
   group.add(pulseInstanced);
 
   // =========================================================================
-  // INSTANCED ARCHITECTURAL CONSTELLATION FIELD (240 micro-nodes with tint/scale variation)
+  // SUBTLE AMBIENT STUDIO DUST MOTES (160 tiny smooth micro-spheres)
   // =========================================================================
-  const fieldCount = 240;
-  const fieldGeo = track(new THREE.OctahedronGeometry(0.036, 0));
+  const fieldCount = 160;
+  const fieldGeo = track(new THREE.SphereGeometry(0.017, 10, 10));
   const fieldMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.35,
-      metalness: 0.65,
+      roughness: 0.3,
+      metalness: 0.8,
     })
   );
   const fieldMesh = new THREE.InstancedMesh(fieldGeo, fieldMat, fieldCount);
   fieldMesh.frustumCulled = false;
 
   for (let i = 0; i < fieldCount; i++) {
-    // Deterministic Fibonacci-inspired spherical/toroidal distribution
     const t = i / fieldCount;
-    const angle = i * 2.399963229728653; // Golden angle
-    const radius = 5.6 + (i % 19) * 0.65 + Math.sin(i * 1.7) * 0.8;
-    const height = (Math.sin(t * Math.PI * 6) * 3.4) + 1.2;
+    const angle = i * 2.399963229728653;
+    const radius = 5.8 + (i % 17) * 0.72 + Math.sin(i * 1.4) * 0.6;
+    const height = Math.sin(t * Math.PI * 5) * 2.8 + 1.1;
 
     _dummy.position.set(
       Math.cos(angle) * radius,
       height,
       Math.sin(angle) * radius
     );
-    _dummy.rotation.set(i * 0.4, i * 0.7, 0);
-    // Subtle ±15% per-instance scale variation
-    const scaleVar = 0.85 + ((i * 37) % 31) / 100;
+    const scaleVar = 0.85 + ((i * 29) % 31) / 100;
     _dummy.scale.setScalar(scaleVar);
     _dummy.updateMatrix();
     fieldMesh.setMatrixAt(i, _dummy.matrix);
 
-    if (i % 7 === 0) {
-      _color.setHex(finish.accentHex);
-    } else if (i % 5 === 0) {
-      _color.setHex(finish.secondaryHex);
-    } else {
-      _color.setHex(finish.metalHex);
-    }
+    _color.setHex(i % 4 === 0 ? finish.accentHex : finish.metalHex);
     fieldMesh.setColorAt(i, _color);
   }
   fieldMesh.instanceMatrix.needsUpdate = true;
@@ -315,7 +330,7 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
     projectLabels(camera: THREE.Camera, width: number, height: number) {
       return nodeInstances.map((n) => {
         n.root.getWorldPosition(_vec3A);
-        _vec3A.y += 0.62;
+        _vec3A.y += 0.56;
         _vec3A.project(camera);
 
         const inFront = _vec3A.z < 1 && _vec3A.z > -1;
@@ -345,9 +360,8 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
     ) {
       currentExploded = THREE.MathUtils.damp(currentExploded, exploded, 5.5, delta);
 
-      // Slow ambient constellation rotation
       if (!reducedMotion) {
-        fieldMesh.rotation.y = elapsed * 0.025;
+        fieldMesh.rotation.y = elapsed * 0.018;
       }
 
       let pulseIdx = 0;
@@ -355,63 +369,60 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
         const isActive = n.config.id === activeId;
         const isHovered = n.config.id === hoveredId;
 
-        const targetScale = isActive ? 1.38 : isHovered ? 1.2 : 1.0;
+        const targetScale = isActive ? 1.32 : isHovered ? 1.16 : 1.0;
         n.currentScale = THREE.MathUtils.damp(
           n.currentScale,
           targetScale,
-          8,
+          7,
           delta
         );
         n.root.scale.setScalar(n.currentScale);
 
-        const radialMul = 1 + currentExploded * 0.22;
+        const radialMul = 1 + currentExploded * 0.18;
         const bob = reducedMotion
           ? 0
-          : Math.sin(elapsed * 1.4 + idx * 0.9) * 0.14;
+          : Math.sin(elapsed * 1.1 + idx * 0.85) * 0.09;
         n.root.position.set(
           n.basePos.x * radialMul,
-          n.basePos.y + bob + currentExploded * 0.3,
+          n.basePos.y + bob + currentExploded * 0.24,
           n.basePos.z * radialMul
         );
 
         if (!reducedMotion) {
-          n.frame.rotation.y += delta * (isActive ? 1.1 : 0.35);
-          n.frame.rotation.x += delta * 0.18;
-          n.ring.rotation.z -= delta * (isActive ? 1.6 : 0.55);
-          n.core.rotation.y -= delta * 0.9;
+          n.outerRing.rotation.y += delta * (isActive ? 0.85 : 0.25);
+          n.outerRing.rotation.x += delta * 0.1;
+          n.innerRing.rotation.z -= delta * (isActive ? 1.25 : 0.42);
+          n.innerRing.rotation.y += delta * 0.28;
         }
 
-        // Dynamic luminous feedback for active/hovered beacons
-        const targetConduitOpacity = isActive ? 0.85 : isHovered ? 0.58 : 0.2;
+        const targetConduitOpacity = isActive ? 0.65 : isHovered ? 0.42 : 0.14;
         n.conduitMat.opacity = THREE.MathUtils.damp(
           n.conduitMat.opacity,
           targetConduitOpacity,
-          8,
+          7,
           delta
         );
-        n.beamMat.opacity = THREE.MathUtils.damp(
-          n.beamMat.opacity,
-          isActive ? 0.65 : isHovered ? 0.42 : 0.16,
-          8,
+        n.threadMat.opacity = THREE.MathUtils.damp(
+          n.threadMat.opacity,
+          isActive ? 0.48 : isHovered ? 0.3 : 0.12,
+          7,
           delta
         );
-        n.groundRingMat.opacity = isActive ? 0.88 : isHovered ? 0.6 : 0.28;
-        n.groundRing.scale.setScalar(isActive ? 1.45 : isHovered ? 1.2 : 1.0);
-        n.coreMat.emissiveIntensity = isActive ? 3.2 : isHovered ? 2.4 : 1.45;
+        n.groundRingMat.opacity = isActive ? 0.72 : isHovered ? 0.45 : 0.22;
+        n.groundOuterRing.scale.setScalar(isActive ? 1.35 : isHovered ? 1.15 : 1.0);
+        n.pearlMat.emissiveIntensity = isActive ? 2.4 : isHovered ? 1.85 : 1.2;
 
-        // Animate synaptic data pulses traveling along this conduit
         for (let p = 0; p < pulsesPerConduit; p++) {
-          const speed = isActive ? 0.55 : isHovered ? 0.38 : 0.18;
+          const speed = isActive ? 0.38 : isHovered ? 0.26 : 0.13;
           const u = reducedMotion
             ? (p + 0.5) / pulsesPerConduit
-            : ((elapsed * speed + p / pulsesPerConduit + idx * 0.13) % 1);
+            : ((elapsed * speed + p / pulsesPerConduit + idx * 0.17) % 1);
           n.curve.getPointAt(u, _vec3B);
           _dummy.position.copy(_vec3B);
           const pulseScale =
-            (isActive ? 1.45 : isHovered ? 1.2 : 0.85) *
+            (isActive ? 1.35 : isHovered ? 1.1 : 0.78) *
             Math.sin(u * Math.PI);
           _dummy.scale.setScalar(Math.max(0.001, pulseScale));
-          _dummy.rotation.set(elapsed * 2, elapsed * 1.5, 0);
           _dummy.updateMatrix();
           pulseInstanced.setMatrixAt(pulseIdx, _dummy.matrix);
           pulseIdx++;
@@ -421,22 +432,18 @@ export function createOrbitalNodes(finish: FinishConfig): OrbitalNodesRig {
       pulseInstanced.instanceMatrix.needsUpdate = true;
     },
     applyFinish(next: FinishConfig) {
-      frameMat.color.setHex(next.darkChassisHex);
-      frameWireMat.color.setHex(next.metalHex);
-      haloRingMat.color.setHex(next.metalHex);
-      nodeInstances.forEach((n, idx) => {
-        const accent = idx % 2 === 0 ? next.accentHex : next.secondaryHex;
-        n.conduitMat.color.setHex(accent);
-        n.beamMat.color.setHex(accent);
-        n.groundRingMat.color.setHex(accent);
-        n.coreMat.color.setHex(accent);
-        n.coreMat.emissive.setHex(accent);
+      outerBezelMat.color.setHex(next.darkChassisHex);
+      innerGoldMat.color.setHex(next.accentHex);
+      glassLensMat.color.setHex(next.glassTintHex);
+      nodeInstances.forEach((n) => {
+        n.conduitMat.color.setHex(next.accentHex);
+        n.threadMat.color.setHex(next.metalHex);
+        n.groundRingMat.color.setHex(next.accentHex);
+        n.pearlMat.color.setHex(next.accentHex);
+        n.pearlMat.emissive.setHex(next.accentHex);
       });
       for (let i = 0; i < totalPulses; i++) {
-        const nodeIdx = Math.floor(i / pulsesPerConduit);
-        _color.setHex(
-          nodeIdx % 2 === 0 ? next.accentHex : next.secondaryHex
-        );
+        _color.setHex(i % 2 === 0 ? next.accentHex : next.metalHex);
         pulseInstanced.setColorAt(i, _color);
       }
       if (pulseInstanced.instanceColor) {
