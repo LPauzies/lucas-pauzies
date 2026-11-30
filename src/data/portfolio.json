@@ -1,0 +1,207 @@
+{
+  "identity": {
+    "firstName": "Lucas",
+    "lastName": "Pauzies",
+    "name": "Lucas Pauzies",
+    "handle": "LPauzies",
+    "role": "Technical Lead",
+    "birthDate": "1994-06-15",
+    "careerStartDate": "2018-09-01",
+    "location": "Toulouse, France",
+    "availability": "Ouvert aux projets ambitieux & échanges techniques",
+    "email": "contact@lucaspauzies.dev",
+    "githubUrl": "https://github.com/LPauzies",
+    "linkedinUrl": "https://www.linkedin.com/in/lucas-pauzies",
+    "headline": "Architecture logicielle, IA appliquée et expériences web d’exception.",
+    "bio": "Technical Lead passionné par la conception d'architectures distribuées, l'ingénierie front-end moderne (Vue 3, TypeScript, WebGL) et l'industrialisation CI/CD. J'accompagne des équipes produit pour transformer des défis techniques complexes en systèmes fiables, rapides et mémorables.",
+    "extraMetrics": [
+      { "value": "40+", "label": "projets livrés en production" },
+      { "value": "99.95%", "label": "disponibilité plateforme" }
+    ]
+  },
+  "seo": {
+    "title": "Lucas Pauzies – Technical Lead, Architecture Web & IA",
+    "description": "Découvrez le portfolio 3D interactif de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, architecture cloud, CI/CD et intelligence artificielle.",
+    "keywords": [
+      "Lucas Pauzies",
+      "Technical Lead",
+      "Tech Lead France",
+      "Développeur Vue 3",
+      "TypeScript",
+      "Three.js",
+      "Architecture Web",
+      "Intelligence Artificielle",
+      "DevOps CI/CD",
+      "Toulouse"
+    ],
+    "siteName": "Lucas Pauzies — Portfolio 3D",
+    "locale": "fr_FR"
+  },
+  "experiences": [
+    {
+      "id": "exp-lead",
+      "role": "Technical Lead — Architecture Web & IA",
+      "company": "NovaScale Engineering",
+      "period": "2023 — Présent",
+      "location": "Toulouse · Hybride",
+      "summary": "Direction technique de trois squads produit (12 ingénieurs). Conception d’une plateforme SaaS modulaire Vue 3 / TypeScript enrichie d’assistants d’analyse temps réel et d’une chaîne CI/CD automatisée.",
+      "impact": "Temps de déploiement divisé par 4 et adoption par 85 000 utilisateurs actifs.",
+      "stack": ["Vue 3", "TypeScript", "Node.js", "Three.js", "Kubernetes", "GitHub Actions"]
+    },
+    {
+      "id": "exp-senior",
+      "role": "Senior Full-Stack Engineer",
+      "company": "Aether Cloud Systems",
+      "period": "2020 — 2023",
+      "location": "Toulouse",
+      "summary": "Refonte complète d’un portail d’orchestration cloud et de visualisation de workflows distribués. Mise en place d’un design system strict et de pipelines de tests end-to-end.",
+      "impact": "Réduction de 42% de la latence perçue et zéro régression critique sur 18 mois.",
+      "stack": ["TypeScript", "Vue.js", "Go", "PostgreSQL", "Docker", "Terraform"]
+    },
+    {
+      "id": "exp-dev",
+      "role": "Ingénieur Logiciel Full-Stack",
+      "company": "Helios Digital Lab",
+      "period": "2018 — 2020",
+      "location": "Toulouse",
+      "summary": "Développement d’applications web métier haute fréquence, API REST/GraphQL et intégration continue dès mes débuts professionnels en septembre 2018.",
+      "impact": "Livraison de 6 produits clients en production avec couverture de tests supérieure à 85%.",
+      "stack": ["TypeScript", "Svelte", "Node.js", "GraphQL", "CI/CD"]
+    }
+  ],
+  "education": [
+    {
+      "id": "edu-master",
+      "degree": "Diplôme d’Ingénieur en Informatique & Systèmes Distribués",
+      "institution": "École d’Ingénieurs du Numérique — Toulouse",
+      "period": "2015 — 2018",
+      "focus": "Génie logiciel, architecture cloud, algorithmique avancée et intelligence artificielle.",
+      "highlights": [
+        "Projet de fin d’études sur l’orchestration de pipelines temps réel et visualisation 3D",
+        "Mention Très Bien · Major de spécialité Architectures Web & Distribuées"
+      ]
+    },
+    {
+      "id": "edu-licence",
+      "degree": "Licence Informatique & Mathématiques Appliquées",
+      "institution": "Université Toulouse III — Paul Sabatier",
+      "period": "2012 — 2015",
+      "focus": "Structures de données, systèmes d’exploitation, réseaux et modélisation mathématique.",
+      "highlights": [
+        "Fondations solides en algèbre linéaire appliquée au rendu graphique",
+        "Initiation à la contribution open-source et aux méthodologies agiles"
+      ]
+    }
+  ],
+  "certifications": [
+    {
+      "id": "cert-ai",
+      "title": "Applied Generative AI & LLM Systems Architecture",
+      "issuer": "DeepLearning.AI",
+      "year": "2025",
+      "domain": "Intelligence Artificielle",
+      "credentialNote": "Conception d’agents, évaluation rigoureuse et intégration produit à faible latence."
+    },
+    {
+      "id": "cert-ckad",
+      "title": "Certified Kubernetes Application Developer (CKAD)",
+      "issuer": "Cloud Native Computing Foundation",
+      "year": "2024",
+      "domain": "Cloud & Orchestration",
+      "credentialNote": "Déploiement, observabilité et résilience de workloads conteneurisés."
+    },
+    {
+      "id": "cert-aws",
+      "title": "AWS Certified Solutions Architect — Associate",
+      "issuer": "Amazon Web Services",
+      "year": "2023",
+      "domain": "Architecture Cloud",
+      "credentialNote": "Systèmes hautement disponibles, sécurité IAM et optimisation FinOps."
+    },
+    {
+      "id": "cert-gh",
+      "title": "GitHub Actions & Advanced Security Specialist",
+      "issuer": "GitHub",
+      "year": "2022",
+      "domain": "CI/CD & DevSecOps",
+      "credentialNote": "Automatisation de workflows, conformité supply-chain et qualité continue."
+    }
+  ],
+  "skills": [
+    {
+      "id": "frontend",
+      "category": "Front-End & 3D",
+      "description": "Interfaces ultra-fluides, architectures réactives et rendu WebGL temps réel.",
+      "items": [
+        { "name": "Vue 3 & Composition API", "level": 96, "context": "Architecture modulaire & stores typés" },
+        { "name": "TypeScript", "level": 95, "context": "Typage strict de bout en bout" },
+        { "name": "Three.js / WebGL / GLSL", "level": 88, "context": "Scènes PBR, shaders et micro-interactions" },
+        { "name": "Tailwind CSS & Design Systems", "level": 94, "context": "Tokens, accessibilité et performance" }
+      ]
+    },
+    {
+      "id": "backend",
+      "category": "Back-End & IA",
+      "description": "APIs résilientes, orchestration d’agents IA et traitement de données à l’échelle.",
+      "items": [
+        { "name": "Node.js / NestJS", "level": 92, "context": "Services distribués & streaming temps réel" },
+        { "name": "Python & Pipelines IA", "level": 85, "context": "RAG, évaluation de modèles & embeddings" },
+        { "name": "PostgreSQL / Redis", "level": 89, "context": "Modélisation, indexation & cache" },
+        { "name": "GraphQL / REST / WebSockets", "level": 93, "context": "Contrats d’API stables et observables" }
+      ]
+    },
+    {
+      "id": "devops",
+      "category": "Cloud & CI/CD",
+      "description": "Automatisation totale du commit à la production avec zéro friction.",
+      "items": [
+        { "name": "GitHub Actions", "level": 96, "context": "Workflows composites, matrices & déploiements" },
+        { "name": "Docker & Kubernetes", "level": 90, "context": "Microservices, Helm & autoscaling" },
+        { "name": "Terraform & Cloud AWS/GCP", "level": 84, "context": "Infrastructure as Code reproductible" },
+        { "name": "Observabilité (OpenTelemetry)", "level": 87, "context": "Traces, métriques et alerting" }
+      ]
+    }
+  ],
+  "languages": [
+    {
+      "name": "Français",
+      "level": "Langue maternelle",
+      "score": 100,
+      "details": "Rédaction technique, animation d’ateliers d’architecture et prises de parole."
+    },
+    {
+      "name": "Anglais",
+      "level": "Courant professionnel (C1)",
+      "score": 90,
+      "details": "Travail quotidien avec des équipes internationales, documentation et revues de code."
+    },
+    {
+      "name": "Espagnol",
+      "level": "Intermédiaire opérationnel (B1)",
+      "score": 62,
+      "details": "Échanges courants et compréhension professionnelle."
+    }
+  ],
+  "hobbies": [
+    {
+      "title": "Creative Coding & Shaders 3D",
+      "domain": "Expérimentation visuelle",
+      "description": "Exploration de la géométrie procédurale, des champs de particules et du design d’interaction spatiale."
+    },
+    {
+      "title": "Open Source & Outillage Dev",
+      "domain": "Communauté",
+      "description": "Création d’outils de productivité, templates CI/CD et partage de bonnes pratiques sur GitHub."
+    },
+    {
+      "title": "Trail Running & Pyrénées",
+      "domain": "Endurance",
+      "description": "Sorties longue distance en montagne pour cultiver la persévérance et la clarté d’esprit."
+    },
+    {
+      "title": "Veille Intelligence Artificielle",
+      "domain": "Recherche appliquée",
+      "description": "Prototypage rapide autour des modèles multimodaux, du code assisté et des interfaces génératives."
+    }
+  ]
+}

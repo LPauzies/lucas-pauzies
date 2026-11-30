@@ -1,38 +1,26 @@
 {
-  "name": "svelte-app",
-  "version": "1.0.0",
+  "name": "lucas-pauzies-portfolio-3d",
+  "version": "2.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "rollup -c",
-    "dev": "rollup -c -w",
-    "start": "sirv public --no-clear",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
-    "lint": "eslint \"./src/**/*.{js,ts,svelte}\"",
-    "lint:fix": "eslint --fix \"./src/**/*.{js,ts,svelte}\""
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "lint": "vue-tsc --noEmit"
   },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^17.0.0",
-    "@rollup/plugin-node-resolve": "^11.0.0",
-    "@rollup/plugin-typescript": "^8.0.0",
-    "@tsconfig/svelte": "^2.0.0",
-    "@typescript-eslint/eslint-plugin": "^5.19.0",
-    "@typescript-eslint/parser": "^5.19.0",
-    "eslint": "^8.13.0",
-    "eslint-plugin-svelte3": "^3.4.1",
-    "rollup": "^2.3.4",
-    "rollup-plugin-css-only": "^3.1.0",
-    "rollup-plugin-livereload": "^2.0.0",
-    "rollup-plugin-svelte": "^7.0.0",
-    "rollup-plugin-terser": "^7.0.0",
-    "svelte": "^3.0.0",
-    "svelte-check": "^2.0.0",
-    "svelte-preprocess": "^4.0.0",
-    "tslib": "^2.0.0",
-    "typescript": "^4.0.0"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.3",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.3.14"
   },
   "dependencies": {
-    "@primer/css": "^19.8.2",
-    "node-sass": "^7.0.1",
-    "sirv-cli": "^2.0.0"
+    "lucide-vue-next": "^1.0.0",
+    "three": "^0.187.0",
+    "vue": "^3.5.46"
   }
 }

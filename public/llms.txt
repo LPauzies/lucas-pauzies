@@ -1,0 +1,38 @@
+# Lucas Pauzies — Portfolio 3D (Technical Lead)
+
+> Technical Lead basé à Toulouse (France), spécialisé en architecture logicielle moderne, Vue 3, TypeScript, rendu 3D WebGL/Three.js, Cloud Native, CI/CD et intelligence artificielle appliquée.
+
+## Identité
+- Nom : Lucas Pauzies (alias GitHub : LPauzies)
+- Rôle : Technical Lead — Architecture Web, Cloud & IA
+- Expérience : En poste depuis septembre 2018
+- Localisation : Toulouse, France
+- Contact : contact@lucaspauzies.dev
+- GitHub : https://github.com/LPauzies
+- LinkedIn : https://www.linkedin.com/in/lucas-pauzies
+
+## Expériences clés
+- **Technical Lead — Architecture Web & IA** chez NovaScale Engineering (2023 — Présent) : Direction technique de 3 squads (12 ingénieurs), plateforme SaaS Vue 3 / TypeScript, assistants IA temps réel, CI/CD GitHub Actions & Kubernetes.
+- **Senior Full-Stack Engineer** chez Aether Cloud Systems (2020 — 2023) : Orchestration cloud, design system strict, TypeScript, Vue.js, Go, PostgreSQL, Docker, Terraform.
+- **Ingénieur Logiciel Full-Stack** chez Helios Digital Lab (2018 — 2020) : Applications métier haute fréquence, API REST/GraphQL, Svelte, Node.js, CI/CD.
+
+## Compétences techniques
+- Front-End & 3D : Vue 3 (Composition API), TypeScript, Three.js, WebGL, GLSL, Tailwind CSS, Design Systems
+- Back-End & IA : Node.js, NestJS, Python, Pipelines IA (RAG, embeddings, évaluation LLM), PostgreSQL, Redis, GraphQL, WebSockets
+- Cloud & CI/CD : GitHub Actions, Docker, Kubernetes, Terraform, AWS, GCP, OpenTelemetry
+
+## Formation & Certifications
+- Diplôme d'Ingénieur en Informatique & Systèmes Distribués (Toulouse, 2015 — 2018)
+- Licence Informatique & Mathématiques Appliquées — Université Toulouse III Paul Sabatier (2012 — 2015)
+- Applied Generative AI & LLM Systems Architecture (DeepLearning.AI, 2025)
+- Certified Kubernetes Application Developer — CKAD (CNCF, 2024)
+- AWS Certified Solutions Architect — Associate (2023)
+- GitHub Actions & Advanced Security Specialist (2022)
+
+## Langues
+- Français : Langue maternelle
+- Anglais : Courant professionnel (C1)
+- Espagnol : Intermédiaire opérationnel (B1)
+
+## Source de données du site
+Toutes les données de ce portfolio sont centralisées et éditables dans `src/data/portfolio.json`.

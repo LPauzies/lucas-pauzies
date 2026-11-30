@@ -1,7 +1,7 @@
-import App from './App.svelte';
+import { createApp } from 'vue';
+import './style.css';
+import App from './App.vue';
+import { syncDynamicSeo } from './data/portfolio';
 
-const app = new App({
-	target: document.body
-});
-
-export default app;
+syncDynamicSeo();
+createApp(App).mount('#app');
