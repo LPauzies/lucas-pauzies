@@ -8,26 +8,32 @@
     <title>Lucas Pauzies – Technical Lead, Architecture Web & IA</title>
     <meta
       name="description"
-      content="Découvrez le portfolio 3D interactif de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, architecture cloud, CI/CD et intelligence artificielle."
+      content="Explorez le portfolio 3D interactif de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, architecture cloud, CI/CD et IA appliquée."
     />
     <meta
       name="keywords"
-      content="Lucas Pauzies, Technical Lead, Tech Lead France, Développeur Vue 3, TypeScript, Three.js, Architecture Web, Intelligence Artificielle, DevOps CI/CD, Toulouse"
+      content="Lucas Pauzies, Technical Lead, Tech Lead France, Développeur Vue 3, TypeScript, Three.js, WebGL, Architecture Web, Intelligence Artificielle, DevOps CI/CD, Kubernetes, Toulouse"
     />
     <meta name="author" content="Lucas Pauzies" />
     <meta
       name="robots"
       content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
     />
-    <meta name="theme-color" content="#07090F" />
+    <meta name="theme-color" content="#0C0A08" />
+
+    <!-- Favicons & App Icons (Heroic Fantasy D20 Crest) -->
+    <link rel="icon" type="image/svg+xml" href="/lucas-pauzies/favicon.svg" />
+    <link rel="shortcut icon" href="/lucas-pauzies/favicon.svg" />
+    <link rel="apple-touch-icon" href="/lucas-pauzies/apple-touch-icon.jpg" />
 
     <!-- LLM & Crawler Discovery -->
     <link rel="alternate" type="text/plain" title="LLM Profile (llms.txt)" href="/lucas-pauzies/llms.txt" />
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/lucas-pauzies/sitemap.xml" />
 
     <!-- OpenGraph / LinkedIn / Discord / Slack Social Cards -->
-    <meta property="og:type" content="profile" />
+    <meta property="og:type" content="website" />
     <meta property="og:locale" content="fr_FR" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:site_name" content="Lucas Pauzies — Portfolio 3D" />
     <meta
       property="og:title"
@@ -35,11 +41,16 @@
     />
     <meta
       property="og:description"
-      content="Explorez le portfolio 3D interactif de Lucas Pauzies, Technical Lead expert en Vue 3, TypeScript, cloud native, CI/CD et IA appliquée."
+      content="Explorez le portfolio 3D interactif de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, architecture cloud, CI/CD et IA appliquée."
     />
-    <meta property="profile:first_name" content="Lucas" />
-    <meta property="profile:last_name" content="Pauzies" />
-    <meta property="profile:username" content="LPauzies" />
+    <meta property="og:image" content="/lucas-pauzies/og-card.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="675" />
+    <meta
+      property="og:image:alt"
+      content="Vallée héroïque fantasy 3D du portfolio interactif de Lucas Pauzies : Yggdrasil, portail runique, rivière et citadelle belvédère"
+    />
 
     <!-- Twitter / X Social Card -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -49,7 +60,12 @@
     />
     <meta
       name="twitter:description"
-      content="Explorez le portfolio 3D interactif de Lucas Pauzies, Technical Lead expert en Vue 3, TypeScript, cloud native, CI/CD et IA appliquée."
+      content="Explorez le portfolio 3D interactif de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, architecture cloud, CI/CD et IA appliquée."
+    />
+    <meta name="twitter:image" content="/lucas-pauzies/og-card.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Portfolio 3D interactif heroic fantasy de Lucas Pauzies, Technical Lead"
     />
 
     <!-- Schema.org Structured Data (JSON-LD for Google Rich Results & LLMs) -->
@@ -58,12 +74,37 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "WebSite",
+            "@id": "#website",
+            "name": "Lucas Pauzies — Portfolio 3D Interactif",
+            "description": "Portfolio 3D interactif WebGL de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, architecture cloud et intelligence artificielle.",
+            "inLanguage": ["fr-FR", "en-US"]
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "#webapp",
+            "name": "Lucas Pauzies – Portfolio 3D Interactif",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "All",
+            "browserRequirements": "Requires WebGL & JavaScript",
+            "description": "Expérience 3D interactive WebGL présentant le parcours, les compétences, les formations et les certifications de Lucas Pauzies, Technical Lead.",
+            "image": "/og-card.jpg",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "EUR"
+            }
+          },
+          {
             "@type": "ProfilePage",
+            "@id": "#profilepage",
             "name": "Lucas Pauzies – Technical Lead, Architecture Web & IA",
             "description": "Portfolio 3D interactif de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, Three.js, architecture cloud et intelligence artificielle.",
             "inLanguage": "fr-FR",
+            "primaryImageOfPage": "/og-card.jpg",
             "mainEntity": {
               "@type": "Person",
+              "@id": "#person",
               "name": "Lucas Pauzies",
               "givenName": "Lucas",
               "familyName": "Pauzies",
@@ -98,15 +139,14 @@
       }
     </script>
 
-    <link rel="icon" type="image/png" href="/lucas-pauzies/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="/lucas-pauzies/assets/index-DxwlvKkM.js"></script>
-    <link rel="stylesheet" crossorigin href="/lucas-pauzies/assets/index-haSKVPfm.css">
+    <script type="module" crossorigin src="/lucas-pauzies/assets/index-YJ72mAAB.js"></script>
+    <link rel="stylesheet" crossorigin href="/lucas-pauzies/assets/index-C0heSaMJ.css">
   </head>
   <body class="bg-[#0C0A08] text-[#F5EFE4] antialiased selection:bg-[#C8A464]/30 selection:text-[#FFF8EA] overflow-hidden">
     <div id="app"></div>
