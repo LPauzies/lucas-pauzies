@@ -495,12 +495,23 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
     el.setAttribute('content', value);
   };
 
+  const ogImageUrl = `${window.location.origin}/og-card.jpg`;
+  const altLocale = locale === 'fr' ? 'en_US' : 'fr_FR';
+
   setMeta('meta[name="description"]', 'name', 'description', loc.seo.description);
   setMeta('meta[name="keywords"]', 'name', 'keywords', loc.seo.keywords.join(', '));
   setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+  setMeta('meta[property="og:site_name"]', 'property', 'og:site_name', loc.seo.siteName);
   setMeta('meta[property="og:title"]', 'property', 'og:title', loc.seo.title);
   setMeta('meta[property="og:description"]', 'property', 'og:description', loc.seo.description);
   setMeta('meta[property="og:locale"]', 'property', 'og:locale', loc.seo.locale);
+  setMeta('meta[property="og:locale:alternate"]', 'property', 'og:locale:alternate', altLocale);
+  setMeta('meta[property="og:image"]', 'property', 'og:image', ogImageUrl);
+  setMeta('meta[property="og:image:alt"]', 'property', 'og:image:alt', loc.seo.title);
+  setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', loc.seo.title);
+  setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', loc.seo.description);
+  setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', ogImageUrl);
+  setMeta('meta[name="twitter:image:alt"]', 'name', 'twitter:image:alt', loc.seo.title);
 
   let canonicalLink = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
   if (!canonicalLink) {
@@ -518,12 +529,39 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
       '@context': 'https://schema.org',
       '@graph': [
         {
+          '@type': 'WebSite',
+          '@id': `${canonicalUrl}#website`,
+          url: canonicalUrl,
+          name: loc.seo.siteName,
+          description: loc.seo.description,
+          inLanguage: [loc.seo.htmlLang],
+        },
+        {
+          '@type': 'WebApplication',
+          '@id': `${canonicalUrl}#webapp`,
+          name: loc.seo.title,
+          url: canonicalUrl,
+          image: ogImageUrl,
+          applicationCategory: 'MultimediaApplication',
+          operatingSystem: 'All',
+          browserRequirements: 'Requires WebGL & JavaScript',
+          description: loc.seo.description,
+          inLanguage: loc.seo.htmlLang,
+          offers: {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'EUR',
+          },
+        },
+        {
           '@type': 'ProfilePage',
           '@id': `${canonicalUrl}#profilepage`,
           url: canonicalUrl,
           name: loc.seo.title,
           description: loc.seo.description,
           inLanguage: loc.seo.htmlLang,
+          primaryImageOfPage: ogImageUrl,
+          isPartOf: { '@id': `${canonicalUrl}#website` },
           mainEntity: { '@id': `${canonicalUrl}#person` },
         },
         {
@@ -536,6 +574,7 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
           jobTitle: `${loc.identity.role} (${yearsLabel})`,
           description: `${loc.identity.bio} (${age}, ${yearsLabel}, ${getCareerStartYear()}).`,
           url: canonicalUrl,
+          image: ogImageUrl,
           email: `mailto:${sharedMeta.identity.email}`,
           sameAs: [sharedMeta.identity.githubUrl, sharedMeta.identity.linkedinUrl].filter(Boolean),
           address: {
@@ -553,6 +592,17 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
             '@type': 'EducationalOccupationalCredential',
             name: c.title,
             recognizedBy: { '@type': 'Organization', name: c.issuer },
+          })),
+        },
+        {
+          '@type': 'ItemList',
+          '@id': `${canonicalUrl}#chapters`,
+          name: loc.seo.siteName,
+          itemListElement: NODE_META.map((m, index) => ({
+            '@type': 'ListItem',
+            position: index + 1,
+            name: loc.chapters[m.id].title,
+            description: loc.chapters[m.id].subtitle,
           })),
         },
       ],

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#221912" />
+      <stop offset="68%" stop-color="#110C09" />
+      <stop offset="100%" stop-color="#070504" />
+    </radialGradient>
+    <linearGradient id="gold" x1="12%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%" stop-color="#FFF0BC" />
+      <stop offset="35%" stop-color="#E2B964" />
+      <stop offset="72%" stop-color="#A87A32" />
+      <stop offset="100%" stop-color="#6F4C19" />
+    </linearGradient>
+    <linearGradient id="facetTop" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#2D231C" />
+      <stop offset="100%" stop-color="#18120E" />
+    </linearGradient>
+    <radialGradient id="runeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#A6FFE0" />
+      <stop offset="45%" stop-color="#3FE2A2" />
+      <stop offset="100%" stop-color="#125C43" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Obsidian medallion & gilded outer filigree ring -->
+  <circle cx="32" cy="32" r="30" fill="url(#bg)" stroke="url(#gold)" stroke-width="2.4" />
+  <circle cx="32" cy="32" r="26.2" stroke="url(#gold)" stroke-opacity="0.35" stroke-width="0.9" />
+
+  <!-- Subtle cardinal compass ticks -->
+  <path d="M32 3.2 L33.4 6.8 L30.6 6.8 Z M32 60.8 L33.4 57.2 L30.6 57.2 Z M3.2 32 L6.8 30.6 L6.8 33.4 Z M60.8 32 L57.2 30.6 L57.2 33.4 Z" fill="url(#gold)" />
+
+  <!-- Engraved Heroic Fantasy D20 Hexagonal Crest -->
+  <polygon points="32,9.5 51.5,20.8 51.5,43.2 32,54.5 12.5,43.2 12.5,20.8" fill="url(#facetTop)" stroke="url(#gold)" stroke-width="2.2" stroke-linejoin="round" />
+
+  <!-- Inner D20 faceted geometry -->
+  <polygon points="32,18.5 44,39.5 20,39.5" fill="#132A24" stroke="url(#gold)" stroke-width="1.7" stroke-linejoin="round" />
+  <path d="M32 9.5 L32 18.5 M51.5 20.8 L32 18.5 M12.5 20.8 L32 18.5 M51.5 20.8 L44 39.5 M12.5 20.8 L20 39.5 M51.5 43.2 L44 39.5 M12.5 43.2 L20 39.5 M32 54.5 L44 39.5 M32 54.5 L20 39.5" stroke="url(#gold)" stroke-opacity="0.72" stroke-width="1.35" stroke-linecap="round" />
+
+  <!-- Luminous arcane emerald-gold rune diamond core -->
+  <circle cx="32" cy="32.2" r="8.2" fill="url(#runeGlow)" />
+  <polygon points="32,25.5 36.2,32.2 32,38.8 27.8,32.2" fill="#D8FFF0" stroke="url(#gold)" stroke-width="1.15" />
+</svg>

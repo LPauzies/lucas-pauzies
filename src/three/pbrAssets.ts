@@ -8,6 +8,7 @@ import pineFoliageUrl from '../assets/images/pine_foliage_albedo_1796060770242.j
 import oakFoliageUrl from '../assets/images/oak_foliage_albedo_1796060770189.jpg';
 import oakBranchSprigUrl from '../assets/images/oak_branch_sprig_1796062549924.jpg';
 import pineBranchSprigUrl from '../assets/images/pine_branch_sprig_1796062552306.jpg';
+import alpineCliffRockUrl from '../assets/images/alpine_cliff_rock_1796082315062.jpg';
 
 export interface PbrMaterialSet {
   albedo: THREE.Texture;
@@ -22,6 +23,7 @@ export interface IsolatedFoliageSet {
 
 export interface FantasyPbrLibrary {
   stone: PbrMaterialSet;
+  cliffRock: PbrMaterialSet;
   ground: PbrMaterialSet;
   bark: PbrMaterialSet;
   metal: PbrMaterialSet;
@@ -1474,6 +1476,7 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
   const disposables: { dispose: () => void }[] = [];
 
   const stone = loadPbrSet(loader, stoneMasonryUrl, 2, 2, aniso, 2.4, 0.52, 0.9, disposables);
+  const cliffRock = loadPbrSet(loader, alpineCliffRockUrl, 1, 1, aniso, 2.8, 0.68, 0.96, disposables);
   const ground = loadPbrSet(loader, mossyMeadowUrl, 28, 30, aniso, 2.3, 0.72, 0.96, disposables);
   const bark = loadPbrSet(loader, ancientBarkUrl, 2, 4, aniso, 2.6, 0.72, 0.96, disposables);
   const metal = loadPbrSet(loader, forgedMetalUrl, 2, 2, aniso, 1.9, 0.16, 0.5, disposables);
@@ -1513,6 +1516,7 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
 
   return {
     stone,
+    cliffRock,
     ground,
     bark,
     metal,

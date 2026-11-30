@@ -41,7 +41,7 @@ export function riverHalfWidth(z: number): number {
 export const LANDMARK_CLEARINGS: { x: number; z: number; radius: number; targetY: number }[] = [
   { x: -7.8, z: -6, radius: 6.8, targetY: 0.72 }, // 01 River Camp
   { x: 11.4, z: -28, radius: 6.5, targetY: 1.05 }, // 02 Rune Portal
-  { x: -10.8, z: -52, radius: 7.0, targetY: 1.15 }, // 03 Adamantine Forge
+  { x: -10.8, z: -52, radius: 8.4, targetY: 1.15 }, // 03 Adamantine Forge
   { x: 12.2, z: -76, radius: 10.2, targetY: 1.2 }, // 04 Emerald Grove (Yggdrasil World Tree Sanctuary)
   { x: -10.4, z: -102, radius: 6.8, targetY: 1.55 }, // 05 Astral Prism Sanctuary
   { x: 0.0, z: -128, radius: 5.0, targetY: -1.8 }, // 06 Lantern Bridge (spans over river)
@@ -53,6 +53,50 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function hash2D(ix: number, iz: number): number {
+  const s = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function valueNoise2D(x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2D(ix, iz);
+  const b = hash2D(ix + 1, iz);
+  const c = hash2D(ix, iz + 1);
+  const d = hash2D(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+/** Multi-octave ridged multifractal alpine noise for sharp rocky mountain arêtes & glacial valleys */
+function ridgedAlpineFbm(x: number, z: number, octaves = 4): number {
+  let sum = 0;
+  let amp = 0.54;
+  let freq = 1.0;
+  let weight = 1.0;
+  let px = x;
+  let pz = z;
+  for (let o = 0; o < octaves; o++) {
+    const n = valueNoise2D(px * freq, pz * freq);
+    let ridge = 1.0 - Math.abs(n * 2.0 - 1.0);
+    ridge = ridge * ridge * weight;
+    weight = THREE.MathUtils.clamp(ridge * 1.65, 0.25, 1.0);
+    sum += ridge * amp;
+    // Domain rotation between octaves eliminates grid-aligned stripes
+    const rx = px * 0.80 - pz * 0.60 + 13.7;
+    const rz = px * 0.60 + pz * 0.80 - 9.2;
+    px = rx;
+    pz = rz;
+    freq *= 2.08;
+    amp *= 0.48;
+  }
+  return sum;
+}
+
 /** Exact deterministic terrain elevation at any (x, z) world coordinate */
 export function groundHeightAt(x: number, z: number): number {
   const rx = riverCenterX(z);
@@ -61,21 +105,32 @@ export function groundHeightAt(x: number, z: number): number {
 
   // Smooth river canyon profile
   const bankFactor = smoothstep(rw * 0.72, rw * 1.78, distFromRiver);
-  const valleyWall = smoothstep(18, 68, distFromRiver);
-  const farPeaks = smoothstep(38, 108, distFromRiver);
+  const valleyWall = smoothstep(20, 72, distFromRiver);
+  const farPeaks = smoothstep(42, 114, distFromRiver);
 
-  // Layered smooth organic hill harmonics (zero jagged grid spikes)
+  // Layered smooth organic hill harmonics across the habitable meadow banks
   const rollingHills =
     Math.sin(x * 0.065 + z * 0.042) * 1.25 +
     Math.cos(x * 0.041 - z * 0.058) * 1.1 +
     Math.sin(x * 0.13 + z * 0.11) * 0.42;
 
-  const ridgeHeight =
-    valleyWall * (9.5 + Math.sin(z * 0.05 + x * 0.03) * 4.5 + Math.cos(z * 0.11) * 2.2) +
-    farPeaks * (22.0 + Math.abs(Math.sin(z * 0.035 + x * 0.028)) * 16.0);
+  // Sculpted ridged alpine valley walls & spurs (sharp natural ridges instead of sine blobs!)
+  let ridgeHeight = 0;
+  if (valleyWall > 0.0001) {
+    const alpineA = ridgedAlpineFbm(x * 0.022 + 3.1, z * 0.022 - 1.7, 4);
+    const alpineB = ridgedAlpineFbm(x * 0.046 - 5.4, z * 0.046 + 2.8, 3);
+    ridgeHeight =
+      valleyWall * (6.2 + alpineA * 14.5 + alpineB * 3.8) +
+      farPeaks * (11.5 + Math.pow(alpineA, 1.35) * 32.0);
+  }
 
-  // Dramatic mountain backdrop closing the far northern horizon beyond the Citadel
-  const horizonBackdrop = smoothstep(-166, -218, z) * (18.0 + Math.sin(x * 0.08) * 7.5);
+  // Sculpted rocky alpine foothills closing the far northern horizon beyond the Belvédère Citadel
+  let horizonBackdrop = 0;
+  const northMask = smoothstep(-168, -220, z);
+  if (northMask > 0.0001) {
+    const northRidge = ridgedAlpineFbm(x * 0.026 + 7.2, z * 0.026 + 4.1, 4);
+    horizonBackdrop = northMask * (12.0 + Math.pow(northRidge, 1.25) * 28.0);
+  }
 
   const bankElevation = Math.max(2.18, 2.72 + rollingHills * 0.48);
   let y = -1.95 + bankFactor * bankElevation + ridgeHeight + horizonBackdrop;
@@ -123,7 +178,7 @@ export function createValleyWorld(
   // =========================================================================
   // 1. TWILIGHT SKY DOME + CRESCENT MOON + DRIFTING CLOUDS + TWINKLING STARS
   // =========================================================================
-  const skyGeo = new THREE.SphereGeometry(265, 48, 32);
+  const skyGeo = new THREE.SphereGeometry(330, 48, 32);
   const skyUniforms = {
     uTime: { value: 0 },
     uTopColor: { value: new THREE.Color(initialFinish.skyZenithHex) },
@@ -306,12 +361,13 @@ export function createValleyWorld(
 
   const terrainSeasonUniforms = {
     uSnowAmount: { value: initialFinish.snowAmount },
+    uStoneMap: { value: pbr.cliffRock.albedo },
   };
 
   const terrainMat = new THREE.MeshStandardMaterial({
     map: pbr.ground.albedo,
     normalMap: pbr.ground.normal,
-    normalScale: new THREE.Vector2(1.55, 1.55),
+    normalScale: new THREE.Vector2(1.45, 1.45),
     roughnessMap: pbr.ground.roughness,
     roughness: 0.9,
     metalness: 0.02,
@@ -319,11 +375,13 @@ export function createValleyWorld(
     color: initialFinish.groundTintHex,
   });
 
-  // Photorealistic tri-blend terrain shader: breaks up meadow tiling, reveals
-  // weathered granite cliff rock on steep valley walls, damp dark river gravel near water,
-  // and accumulates crisp winter snow on upward-facing meadows & ledges!
+  // Photorealistic triplanar cliff + meadow + alpine snow terrain shader:
+  // ZERO stretched planar UVs on steep mountain walls! Projects crisp granite stone
+  // texture & geological strata via world-space triplanar blending on cliffs & peaks,
+  // dampens stretched planar grass normals on rock faces, and wraps alpine snowfields!
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uSnowAmount = terrainSeasonUniforms.uSnowAmount;
+    shader.uniforms.uStoneMap = terrainSeasonUniforms.uStoneMap;
     shader.vertexShader =
       'varying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;\n' +
       shader.vertexShader;
@@ -336,25 +394,50 @@ export function createValleyWorld(
       `
     );
     shader.fragmentShader =
-      'uniform float uSnowAmount;\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;\n' +
+      'uniform float uSnowAmount;\nuniform sampler2D uStoneMap;\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;\n' +
+      /* glsl */ `
+      vec3 sampleTriplanarRock(sampler2D tex, vec3 wp, vec3 wn, float scale) {
+        vec3 bw = pow(abs(wn), vec3(4.0));
+        bw /= max(bw.x + bw.y + bw.z, 0.0001);
+        vec3 tx = texture2D(tex, wp.zy * scale).rgb;
+        vec3 ty = texture2D(tex, wp.xz * scale).rgb;
+        vec3 tz = texture2D(tex, wp.xy * scale).rgb;
+        return tx * bw.x + ty * bw.y + tz * bw.z;
+      }
+      ` +
       shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <color_fragment>',
       /* glsl */ `
       #include <color_fragment>
+      vec3 wn = normalize(vTerrainWorldNorm);
+      float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
+
       // Multi-scale macro organic forest floor variation to eliminate repetitive tiling
       float macroA = sin(vTerrainWorldPos.x * 0.085 + vTerrainWorldPos.z * 0.072)
                    * cos(vTerrainWorldPos.x * 0.048 - vTerrainWorldPos.z * 0.095);
       float macroB = sin(vTerrainWorldPos.x * 0.24 - vTerrainWorldPos.z * 0.19) * 0.5 + 0.5;
       diffuseColor.rgb *= (0.88 + macroA * 0.14 + macroB * 0.08);
 
-      // Steep mountain walls transition naturally into dark mossy alpine granite cliffs
-      float slope = 1.0 - clamp(vTerrainWorldNorm.y, 0.0, 1.0);
-      float cliffMask = smoothstep(0.11, 0.34, slope);
-      float rockGrain = 0.82 + 0.32 * sin(vTerrainWorldPos.y * 2.4 + vTerrainWorldPos.x * 0.65)
-                             * cos(vTerrainWorldPos.z * 0.55 - vTerrainWorldPos.y * 1.4);
-      vec3 graniteCol = vec3(0.24, 0.25, 0.27) * rockGrain;
-      diffuseColor.rgb = mix(diffuseColor.rgb, graniteCol, cliffMask * 0.84);
+      // True world-space triplanar alpine granite rock + geological strata on steep walls & high crags (ZERO UV stretch!)
+      float rockMask = clamp(
+        smoothstep(0.14, 0.36, slope) + smoothstep(13.5, 27.0, vTerrainWorldPos.y) * smoothstep(0.05, 0.22, slope),
+        0.0,
+        1.0
+      );
+      if (rockMask > 0.005) {
+        vec3 rockDetail = sampleTriplanarRock(uStoneMap, vTerrainWorldPos, wn, 0.075);
+        vec3 rockMacro  = sampleTriplanarRock(uStoneMap, vTerrainWorldPos + vec3(19.3, 4.7, 11.1), wn, 0.022);
+        float strataWarp = sin(vTerrainWorldPos.x * 0.055 + vTerrainWorldPos.z * 0.048) * 2.8;
+        float strata = 0.86 + 0.14 * sin((vTerrainWorldPos.y + strataWarp) * 0.75)
+                             + 0.08 * cos((vTerrainWorldPos.y * 1.6 - strataWarp * 0.5));
+        // Natural alpine granite rock albedo directly from photorealistic scan + subtle strata relief
+        vec3 alpineRock = mix(rockMacro, rockDetail, 0.65) * 1.18 * strata;
+        // Subtle mossy lichen staining along lower cliff talus ledges
+        float ledgeMoss = smoothstep(0.55, 0.82, wn.y) * (1.0 - smoothstep(12.0, 24.0, vTerrainWorldPos.y));
+        alpineRock = mix(alpineRock, vec3(0.22, 0.29, 0.18), ledgeMoss * 0.36);
+        diffuseColor.rgb = mix(diffuseColor.rgb, alpineRock, rockMask * 0.96);
+      }
 
       // Damp dark riverbed gravel & wet shoreline band hugging the exact waterline (y = -0.26)
       float wetBank = 1.0 - smoothstep(-0.34, 0.16, vTerrainWorldPos.y);
@@ -363,13 +446,38 @@ export function createValleyWorld(
       vec3 wetGravelCol = vec3(0.15, 0.18, 0.17) * bedPebble;
       diffuseColor.rgb = mix(diffuseColor.rgb, wetGravelCol, wetBank * 0.68);
 
-      // Winter snow blanket accumulating on upward-facing meadows, banks & rock ledges above waterline
-      float snowNoise = sin(vTerrainWorldPos.x * 0.22 + vTerrainWorldPos.z * 0.18) * 0.12;
-      float snowMask = uSnowAmount
-                     * smoothstep(0.62, 0.88, vTerrainWorldNorm.y + snowNoise)
-                     * smoothstep(-0.08, 0.34, vTerrainWorldPos.y);
-      vec3 snowCol = mix(vec3(0.76, 0.84, 0.92), vec3(0.95, 0.98, 1.0), clamp(vTerrainWorldNorm.y, 0.0, 1.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, clamp(snowMask * 0.92, 0.0, 0.94));
+      // Permanent high-altitude alpine snowfields on upper ridges + seasonal winter valley snow blanket
+      float snowNoise = sin(vTerrainWorldPos.x * 0.14 + vTerrainWorldPos.z * 0.11) * 0.12
+                      + cos(vTerrainWorldPos.x * 0.29 - vTerrainWorldPos.z * 0.24) * 0.06;
+      float highAltSnow = smoothstep(18.5, 31.0, vTerrainWorldPos.y + snowNoise * 16.0)
+                        * smoothstep(0.44, 0.76, wn.y + snowNoise);
+      float winterSnow = uSnowAmount
+                       * smoothstep(0.60, 0.86, wn.y + snowNoise)
+                       * smoothstep(-0.08, 0.34, vTerrainWorldPos.y);
+      float totalSnow = clamp(max(winterSnow, highAltSnow * 0.92), 0.0, 0.96);
+      vec3 snowCol = mix(vec3(0.75, 0.83, 0.93), vec3(0.96, 0.98, 1.0), clamp(wn.y, 0.0, 1.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, totalSnow);
+      `
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      /* glsl */ `
+      #ifdef USE_NORMALMAP_OBJECTSPACE
+        normal = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+        #ifdef FLIP_SIDED
+          normal = - normal;
+        #endif
+        #ifdef DOUBLE_SIDED
+          normal = normal * faceDirection;
+        #endif
+        normal = normalize( normalMatrix * normal );
+      #elif defined( USE_NORMALMAP_TANGENTSPACE )
+        vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+        // Fade out top-down planar grass normal map on steep rocky mountain cliffs so it never stretches!
+        float cliffNormFade = 1.0 - smoothstep(0.14, 0.38, 1.0 - clamp(normalize(vTerrainWorldNorm).y, 0.0, 1.0));
+        mapN.xy *= normalScale * mix(0.18, 1.0, cliffNormFade);
+        normal = normalize( tbn * mapN );
+      #endif
       `
     );
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -388,6 +496,205 @@ export function createValleyWorld(
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
   disposables.push(terrainGeo, terrainMat);
+
+  // =========================================================================
+  // 2B. MONUMENTAL 360° DISTANT ALPINE MOUNTAIN MASSIF RANGE
+  //     High-Resolution Ridged Glacial Peaks + True Triplanar Granite Strata +
+  //     Sub-Alpine Timberline + Wind-Swept Snowcaps + Atmospheric Aerial Haze
+  // =========================================================================
+  const angSegs = 220;
+  const radSegs = 26;
+  const mtnPositions = new Float32Array((angSegs + 1) * (radSegs + 1) * 3);
+  const mtnIndices: number[] = [];
+  const centerZ = -92;
+
+  for (let r = 0; r <= radSegs; r++) {
+    const rf = r / radSegs; // 0 = inner foothill skirt -> 1 = far glacial horizon ridge
+    // Elliptical alpine massif encircling the entire 200m valley seamlessly
+    const radX = THREE.MathUtils.lerp(94, 215, rf);
+    const radZ = THREE.MathUtils.lerp(116, 232, rf);
+
+    // Dual-range mountain silhouette envelope: foreground rugged massif + towering high peaks behind!
+    const innerRangeEnv = Math.sin(THREE.MathUtils.clamp(rf * 1.85, 0, 1) * Math.PI);
+    const outerRangeEnv = Math.sin(THREE.MathUtils.clamp((rf - 0.22) / 0.78, 0, 1) * Math.PI);
+    const skirtDrop = rf < 0.12 ? -10.0 * (1.0 - rf / 0.12) : 0.0;
+    const outerDrop = rf > 0.90 ? -14.0 * ((rf - 0.90) / 0.10) : 0.0;
+
+    for (let a = 0; a <= angSegs; a++) {
+      const af = a / angSegs;
+      const theta = af * Math.PI * 2;
+      const wx = Math.cos(theta) * radX;
+      const wz = centerZ + Math.sin(theta) * radZ;
+
+      // Towering cathedral alpine massif especially framing the northern skyline behind the Citadel (-Z)
+      const northFocus = 0.72 + 0.56 * Math.max(0, -Math.sin(theta));
+      const sideDrama = 0.82 + 0.34 * Math.abs(Math.cos(theta));
+
+      // Multi-octave ridged multifractal alpine peaks with sharp glacial arêtes & cirques
+      const macroRidge = ridgedAlpineFbm(wx * 0.0145 + 11.4, wz * 0.0145 - 6.8, 5);
+      const sharpPeak = Math.pow(Math.max(0, macroRidge), 1.42);
+      const secondarySpur = ridgedAlpineFbm(wx * 0.032 - 3.9, wz * 0.032 + 9.1, 3);
+      const valleyCarve = valueNoise2D(wx * 0.009 + 2.1, wz * 0.009 - 4.3);
+
+      const peakHeight =
+        (innerRangeEnv * (22.0 + sharpPeak * 44.0) +
+          outerRangeEnv * (34.0 + sharpPeak * 76.0) +
+          secondarySpur * 11.0 * (0.35 + 0.65 * outerRangeEnv)) *
+          northFocus *
+          sideDrama *
+          (0.68 + valleyCarve * 0.52) +
+        skirtDrop +
+        outerDrop;
+
+      const idx = (r * (angSegs + 1) + a) * 3;
+      mtnPositions[idx] = wx;
+      mtnPositions[idx + 1] = peakHeight;
+      mtnPositions[idx + 2] = wz;
+    }
+  }
+
+  for (let r = 0; r < radSegs; r++) {
+    for (let a = 0; a < angSegs; a++) {
+      const i0 = r * (angSegs + 1) + a;
+      const i1 = i0 + 1;
+      const i2 = i0 + (angSegs + 1);
+      const i3 = i2 + 1;
+      // Outward-and-upward facing winding toward the valley center
+      mtnIndices.push(i0, i1, i2, i1, i3, i2);
+    }
+  }
+
+  const distantMtnGeo = new THREE.BufferGeometry();
+  distantMtnGeo.setAttribute('position', new THREE.BufferAttribute(mtnPositions, 3));
+  distantMtnGeo.setIndex(mtnIndices);
+  distantMtnGeo.computeVertexNormals();
+
+  const alpineUniforms = {
+    uStoneMap: { value: pbr.cliffRock.albedo },
+    uHorizonColor: { value: new THREE.Color(initialFinish.skyHorizonHex) },
+    uFogColor: { value: new THREE.Color(initialFinish.fogHex) },
+    uSunColor: { value: new THREE.Color(initialFinish.sunLightHex) },
+    uPineColor: { value: new THREE.Color(initialFinish.pineTintHex) },
+    uSnowAmount: { value: initialFinish.snowAmount },
+    uCameraPos: { value: new THREE.Vector3() },
+  };
+
+  const distantMtnMat = new THREE.ShaderMaterial({
+    uniforms: alpineUniforms,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uStoneMap;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uFogColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uPineColor;
+      uniform float uSnowAmount;
+      uniform vec3 uCameraPos;
+
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+
+      float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise2(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+          mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      vec3 triplanarStone(vec3 wp, vec3 wn, float sc) {
+        vec3 bw = pow(abs(wn), vec3(4.0));
+        bw /= max(bw.x + bw.y + bw.z, 0.0001);
+        vec3 tx = texture2D(uStoneMap, wp.zy * sc).rgb;
+        vec3 ty = texture2D(uStoneMap, wp.xz * sc).rgb;
+        vec3 tz = texture2D(uStoneMap, wp.xy * sc).rgb;
+        return tx * bw.x + ty * bw.y + tz * bw.z;
+      }
+
+      void main() {
+        vec3 n = normalize(vWorldNormal);
+        // Ensure upward-facing normal orientation regardless of winding
+        if (!gl_FrontFacing) n = -n;
+
+        float h = vWorldPos.y;
+        float slope = 1.0 - clamp(n.y, 0.0, 1.0);
+
+        // Crisp multi-scale triplanar alpine granite + tilted geological sedimentary strata (ZERO texture stretch!)
+        vec3 stoneHi  = triplanarStone(vWorldPos, n, 0.042);
+        vec3 stoneLo  = triplanarStone(vWorldPos + vec3(31.0, 7.0, 17.0), n, 0.013);
+        float strataBend = (noise2(vWorldPos.xz * 0.018) - 0.5) * 14.0;
+        float strataBand = 0.84 + 0.16 * sin((h + strataBend) * 0.38)
+                         + 0.09 * cos((h * 1.05 - strataBend * 0.5));
+        float cragNoise = noise2(vWorldPos.xz * 0.065);
+
+        // 1. Photorealistic weathered alpine granite & slate massif face
+        vec3 rockAlbedo = mix(stoneLo, stoneHi, 0.62) * vec3(1.18, 1.15, 1.18) * strataBand;
+
+        // 2. Lower sub-alpine evergreen pine-forest timberline belt (blends smoothly with valley pines!)
+        float timberline = (1.0 - smoothstep(14.0, 32.0, h + cragNoise * 12.0))
+                         * (1.0 - smoothstep(0.32, 0.56, slope));
+        vec3 pineBelt = vec3(0.11, 0.18, 0.13) * mix(vec3(1.0), uPineColor * 1.15, 0.65)
+                      * (0.76 + 0.36 * noise2(vWorldPos.xz * 0.14));
+        vec3 albedo = mix(rockAlbedo, pineBelt, timberline * 0.88);
+
+        // 3. Glacial alpine snowcaps, snow-filled couloirs & windswept summit ridges
+        float snowLine = mix(33.0, 14.0, uSnowAmount);
+        float snowHeightMask = smoothstep(snowLine - 10.0, snowLine + 16.0, h + (cragNoise - 0.5) * 18.0);
+        // Steep sheer vertical cliff faces shed snow so dark jagged granite pokes dramatically through!
+        float snowSlopeMask = smoothstep(0.34, 0.72, n.y + (cragNoise - 0.5) * 0.26);
+        float snowMask = clamp(snowHeightMask * snowSlopeMask * 1.15, 0.0, 0.96);
+        // Subtle wind-carved snow texture variation
+        vec3 snowTint = mix(vec3(0.76, 0.84, 0.95), vec3(0.98, 0.98, 1.0), 0.45 + 0.55 * stoneHi.r);
+        albedo = mix(albedo, snowTint, snowMask);
+
+        // 4. Cinematic Golden-Hour Directional Sun + Cool Alpine Sky Bounce + Warm Alpenglow
+        vec3 sunDir = normalize(vec3(-0.48, 0.52, -0.71));
+        float ndl = max(dot(n, sunDir), 0.0);
+        // Soft wrapped diffuse + crisp rock facet specular highlight on snow
+        float shadowWrap = smoothstep(-0.18, 0.82, dot(n, sunDir));
+        vec3 skyShadowCol = mix(vec3(0.24, 0.30, 0.44), uFogColor * 0.82, 0.45);
+        vec3 litSunCol = mix(uSunColor, vec3(1.0, 0.86, 0.68), 0.35) * 1.38;
+
+        vec3 litCol = albedo * (skyShadowCol * (0.48 + 0.32 * clamp(n.y, 0.0, 1.0)) + litSunCol * shadowWrap * 0.95);
+        // Warm golden alpenglow grazing the highest snow-capped peaks
+        float alpenglow = smoothstep(38.0, 82.0, h) * snowMask * pow(ndl, 1.4);
+        litCol += vec3(1.0, 0.74, 0.46) * alpenglow * 0.28;
+
+        // 5. True Atmospheric Aerial Perspective & Soft Valley Mist Blending into Sky Horizon
+        float dist = length(vWorldPos - uCameraPos);
+        float distHaze = 1.0 - exp(-pow(max(0.0, dist - 75.0) * 0.0052, 1.35));
+        // Soft valley cloud/mist bank hugging the lower mountain bases
+        float lowMist = (1.0 - smoothstep(-2.0, 36.0, h)) * 0.42;
+        float hazeAmt = clamp(max(distHaze * 0.86, lowMist), 0.0, 0.92);
+
+        vec3 viewDir = normalize(vWorldPos - uCameraPos);
+        float sunScatter = pow(max(dot(viewDir, normalize(vec3(-0.18, 0.22, -0.96))), 0.0), 4.0);
+        vec3 aerialCol = mix(uFogColor, uHorizonColor, clamp(0.45 + smoothstep(10.0, 75.0, h) * 0.45, 0.0, 1.0));
+        aerialCol += vec3(1.0, 0.82, 0.58) * sunScatter * 0.22;
+
+        vec3 finalCol = mix(litCol, aerialCol, hazeAmt);
+        gl_FragColor = vec4(finalCol, 1.0);
+      }
+    `,
+  });
+
+  const distantMountainsMesh = new THREE.Mesh(distantMtnGeo, distantMtnMat);
+  distantMountainsMesh.frustumCulled = false;
+  group.add(distantMountainsMesh);
+  disposables.push(distantMtnGeo, distantMtnMat);
 
   // =========================================================================
   // 3. TRUE 3D FLOWING REFLECTIVE RIVER (Exact Terrain-Depth Shoreline Feathering)
@@ -708,6 +1015,21 @@ export function createValleyWorld(
     rot: number;
   }[] = [];
 
+  const distToSegment2D = (
+    px: number,
+    pz: number,
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number
+  ): number => {
+    const abx = bx - ax;
+    const abz = bz - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 0.0001 ? THREE.MathUtils.clamp(((px - ax) * abx + (pz - az) * abz) / lenSq, 0, 1) : 0;
+    return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+  };
+
   for (let i = 0; i < 310 && treeList.length < 138; i++) {
     const z = 24 - rand() * 202;
     const rx = riverCenterX(z);
@@ -717,11 +1039,25 @@ export function createValleyWorld(
     const x = rx + side * offset;
 
     let blocked = false;
-    for (const c of LANDMARK_CLEARINGS) {
-      if (Math.hypot(x - c.x, z - c.z) < c.radius + 2.6) {
+    for (let cIdx = 0; cIdx < LANDMARK_CLEARINGS.length; cIdx++) {
+      const c = LANDMARK_CLEARINGS[cIdx];
+      const extraMargin = cIdx === 3 ? 3.8 : 2.6;
+      if (Math.hypot(x - c.x, z - c.z) < c.radius + extraMargin) {
         blocked = true;
         break;
       }
+    }
+    // Keep the Adamantine Forge camera & open workshop sightline 100% clear of overhanging branches
+    if (distToSegment2D(x, z, 0.2, -40.8, -10.8, -52.0) < 8.6) {
+      blocked = true;
+    }
+    // Keep the Emerald Grove / Yggdrasil camera & full river-to-glade sightline 100% clear of tree foliage
+    if (distToSegment2D(x, z, -2.8, -62.0, 12.2, -76.0) < 10.8) {
+      blocked = true;
+    }
+    // Also keep the camera flight corridor approaching Formation from Forge clear of overhanging crowns
+    if (distToSegment2D(x, z, 0.6, -40.5, -2.8, -62.0) < 7.8) {
+      blocked = true;
     }
     // Keep the 35m Lantern Bridge approaches and cinematic camera sightline 100% clear of branches
     if (Math.abs(z + 128) < 9.5 && Math.abs(x - riverCenterX(-128)) < 21.0) {
@@ -1740,6 +2076,7 @@ export function createValleyWorld(
     new THREE.Color(0xdceaf6),
     initialFinish.snowAmount * 0.38
   );
+  const targetSunColor = new THREE.Color(initialFinish.sunLightHex);
   const mistTintTarget = new THREE.Color();
   let targetSnowAmount = initialFinish.snowAmount;
 
@@ -1768,6 +2105,7 @@ export function createValleyWorld(
       targetFallenLeafTint.setHex(finish.fallenLeafTintHex);
       targetAirborneTint.setHex(finish.airborneTintHex);
       targetStoneFrost.setHex(0xffffff).lerp(new THREE.Color(0xdceaf6), finish.snowAmount * 0.38);
+      targetSunColor.setHex(finish.sunLightHex);
       targetSnowAmount = finish.snowAmount;
     },
 
@@ -1807,6 +2145,12 @@ export function createValleyWorld(
         targetSnowAmount,
         lerpAlpha
       );
+      alpineUniforms.uHorizonColor.value.copy(skyUniforms.uHorizonColor.value);
+      alpineUniforms.uFogColor.value.copy(skyUniforms.uFogColor.value);
+      alpineUniforms.uSunColor.value.lerp(targetSunColor, lerpAlpha);
+      alpineUniforms.uPineColor.value.copy(pineLeafMat.color);
+      alpineUniforms.uSnowAmount.value = terrainSeasonUniforms.uSnowAmount.value;
+      alpineUniforms.uCameraPos.value.copy(cameraPos);
       snowUniforms.uTime.value = t;
       snowUniforms.uSnowOpacity.value = terrainSeasonUniforms.uSnowAmount.value;
       snowPoints.visible = snowUniforms.uSnowOpacity.value > 0.01;

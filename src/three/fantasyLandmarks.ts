@@ -1496,56 +1496,124 @@ export function createFantasyLandmarks(
 
   // =========================================================================
   // 03. LA FORGE D'ADAMANTINE ('skills' / Compétences)
-  //     Basalt Masonry Dais + Seamless Molten Lava Moat + Stone Footbridge +
-  //     Iron-Banded Oak Stump + World-UV Adamantine Anvil + Flush Sculpted
-  //     Blacksmith Hammer (ZERO clipping!) + Glowing Ingot + Quench Barrel
+  //     Authentic Medieval Heroic-Fantasy Blacksmith Workshop:
+  //     Carved Basalt Flagstone Floor + Recessed Iron-Grated Molten Crucible +
+  //     Stone Masonry Hearth Furnace, Vaulted Hood & Smoking Chimney +
+  //     Animated Pumping Leather & Oak Bellows + Heavy Timber Slate-Roof Shelter +
+  //     True-Scale London-Pattern Anvil on Oak Block + Flush Hammer & Glowing
+  //     Half-Forged Greatsword + Staved Oak Quench Barrel + Weapon Rack + Sparks
   // =========================================================================
   const forgePos = new THREE.Vector3(-10.8, groundHeightAt(-10.8, -52), -52);
   const forgeGroup = new THREE.Group();
-  forgeGroup.rotation.y = 0.45;
+  // Rotate so local +Z (open front of workshop) faces directly toward the Skills camera
+  forgeGroup.rotation.y = 0.78;
 
-  // Dedicated dark hand-forged adamantine steel material (rich brushed metal grain, never smeared)
+  // Dedicated high-craft PBR materials for authentic blacksmith stonework, charred oak, steel & leather
+  const forgeBasaltMat = new THREE.MeshStandardMaterial({
+    map: pbr.stone.albedo,
+    normalMap: pbr.stone.normal,
+    normalScale: new THREE.Vector2(1.75, 1.75),
+    roughnessMap: pbr.stone.roughness,
+    color: 0x565a62,
+    roughness: 0.84,
+    metalness: 0.12,
+  });
+  const forgeSlateRoofMat = new THREE.MeshStandardMaterial({
+    map: pbr.stone.albedo,
+    normalMap: pbr.stone.normal,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    roughnessMap: pbr.stone.roughness,
+    color: 0x343a44,
+    roughness: 0.80,
+    metalness: 0.10,
+  });
+  const forgeOakMat = new THREE.MeshStandardMaterial({
+    map: pbr.cathedralDoor.albedo,
+    normalMap: pbr.cathedralDoor.normal,
+    normalScale: new THREE.Vector2(1.55, 1.55),
+    roughnessMap: pbr.cathedralDoor.roughness,
+    color: 0x86684f,
+    roughness: 0.82,
+    metalness: 0.04,
+  });
   const adamantineSteelMat = new THREE.MeshPhysicalMaterial({
     map: pbr.metal.albedo,
     normalMap: pbr.metal.normal,
-    normalScale: new THREE.Vector2(1.45, 1.45),
+    normalScale: new THREE.Vector2(1.4, 1.4),
     roughnessMap: pbr.metal.roughness,
-    color: 0x626a74,
-    metalness: 0.90,
-    roughness: 0.36,
-    clearcoat: 0.22,
+    color: 0x6c7580,
+    metalness: 0.92,
+    roughness: 0.30,
+    clearcoat: 0.25,
+  });
+  const forgeLeatherMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4d2a18,
+    roughness: 0.76,
+    metalness: 0.04,
+    sheen: 0.4,
+    sheenColor: new THREE.Color(0x8c5334),
+  });
+  const coalDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1818,
+    roughness: 0.92,
+    metalness: 0.12,
+  });
+  const glowingCoalMat = new THREE.MeshStandardMaterial({
+    color: 0x2a0c04,
+    emissive: 0xff4c08,
+    emissiveIntensity: 3.1,
+    roughness: 0.72,
+    metalness: 0.1,
   });
 
-  // Stepped carved volcanic basalt forge platform with clean world-scale box UVs (zero radial stretching!)
-  const fBaseGeo = new THREE.CylinderGeometry(4.55, 4.95, 0.56, 32);
-  applyWorldBoxUVs(fBaseGeo, 6.2);
-  const fInnerGeo = new THREE.CylinderGeometry(2.38, 2.62, 0.92, 28);
-  applyWorldBoxUVs(fInnerGeo, 5.2);
-  const fCurbGeo = new THREE.TorusGeometry(4.12, 0.26, 10, 36);
-  fCurbGeo.rotateX(Math.PI / 2);
-  applyWorldBoxUVs(fCurbGeo, 4.8);
-  const fBridgeGeo = new THREE.BoxGeometry(2.15, 0.34, 2.25);
-  applyWorldBoxUVs(fBridgeGeo, 4.6);
+  // 1. Stepped Carved Basalt Flagstone Workshop Floor (floorY = 0.44m) + Stone Entry Stairs
+  const floorY = 0.44;
+  const fFoundationGeo = new THREE.CylinderGeometry(4.85, 5.18, 0.26, 8);
+  applyWorldBoxUVs(fFoundationGeo, 5.5);
+  const fFloorGeo = new THREE.CylinderGeometry(4.45, 4.62, 0.22, 8);
+  applyWorldBoxUVs(fFloorGeo, 4.8);
+  const fFoundation = new THREE.Mesh(fFoundationGeo, forgeBasaltMat);
+  fFoundation.position.y = 0.13;
+  fFoundation.receiveShadow = true;
+  const fFloor = new THREE.Mesh(fFloorGeo, stoneMat);
+  fFloor.position.y = 0.33;
+  fFloor.receiveShadow = true;
+  fFloor.castShadow = true;
+  forgeGroup.add(fFoundation, fFloor);
 
-  const fBase = new THREE.Mesh(fBaseGeo, darkStoneMat);
-  fBase.position.y = 0.28;
-  fBase.receiveShadow = true;
-  const fInner = new THREE.Mesh(fInnerGeo, darkStoneMat);
-  fInner.position.y = 0.94;
-  fInner.castShadow = true;
-  fInner.receiveShadow = true;
-  const fCurb = new THREE.Mesh(fCurbGeo, stoneMat);
-  fCurb.position.y = 0.62;
-  fCurb.castShadow = true;
-  fCurb.receiveShadow = true;
-  const fBridge = new THREE.Mesh(fBridgeGeo, stoneMat);
-  fBridge.position.set(0, 0.68, 3.25);
-  fBridge.castShadow = true;
-  fBridge.receiveShadow = true;
-  forgeGroup.add(fBase, fInner, fCurb, fBridge);
+  // Carved 2-step front entrance stairs welcoming into the open blacksmith floor (+Z)
+  const step1Geo = new THREE.BoxGeometry(2.65, 0.22, 0.72);
+  applyWorldBoxUVs(step1Geo, 4.2);
+  const step2Geo = new THREE.BoxGeometry(2.35, 0.22, 0.56);
+  applyWorldBoxUVs(step2Geo, 4.2);
+  const step1 = new THREE.Mesh(step1Geo, stoneMat);
+  step1.position.set(0, 0.11, 4.48);
+  step1.receiveShadow = true;
+  step1.castShadow = true;
+  const step2 = new THREE.Mesh(step2Geo, stoneMat);
+  step2.position.set(0, 0.33, 4.08);
+  step2.receiveShadow = true;
+  step2.castShadow = true;
+  forgeGroup.add(step1, step2);
 
-  // Seamless Molten Lava Moat (Pure Cartesian domain-warped volcanic crust — ZERO atan seam!)
-  const lavaGeo = new THREE.RingGeometry(2.48, 4.02, 56);
+  // 2. Recessed Iron-Grated Molten Crucible Channel flowing from under the furnace (left-front floor)
+  const troughRimGeo = new THREE.BoxGeometry(1.18, 0.14, 2.38);
+  applyWorldBoxUVs(troughRimGeo, 3.6);
+  const troughRimL = new THREE.Mesh(troughRimGeo, forgeBasaltMat);
+  troughRimL.scale.set(0.16, 1, 1);
+  troughRimL.position.set(-1.55 - 0.52, floorY + 0.05, 0.52);
+  const troughRimR = new THREE.Mesh(troughRimGeo, forgeBasaltMat);
+  troughRimR.scale.set(0.16, 1, 1);
+  troughRimR.position.set(-1.55 + 0.52, floorY + 0.05, 0.52);
+  const troughCapGeo = new THREE.BoxGeometry(1.24, 0.14, 0.20);
+  applyWorldBoxUVs(troughCapGeo, 3.2);
+  const troughCapF = new THREE.Mesh(troughCapGeo, forgeBasaltMat);
+  troughCapF.position.set(-1.55, floorY + 0.05, 1.66);
+  const troughCapB = new THREE.Mesh(troughCapGeo, forgeBasaltMat);
+  troughCapB.position.set(-1.55, floorY + 0.05, -0.62);
+  forgeGroup.add(troughRimL, troughRimR, troughCapF, troughCapB);
+
+  const lavaGeo = new THREE.PlaneGeometry(0.92, 2.15);
   lavaGeo.rotateX(-Math.PI / 2);
   const lavaUniforms = { uTime: { value: 0 } };
   const lavaMat = new THREE.ShaderMaterial({
@@ -1572,198 +1640,784 @@ export function createFantasyLandmarks(
         for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.04 + vec2(2.3, 1.7); a *= 0.5; }
         return v;
       }
-      mat2 rot2(float a) {
-        float c = cos(a); float s = sin(a);
-        return mat2(c, -s, s, c);
-      }
       void main() {
-        // Seamless slowly circulating Cartesian coordinates (zero branch cut!)
-        vec2 p = rot2(uTime * 0.14) * vPos.xz * 0.85;
-        vec2 p2 = rot2(-uTime * 0.09) * vPos.xz * 1.45;
-        vec2 warp = vec2(fbm(p + vec2(uTime * 0.12, 0.0)), fbm(p2 - vec2(0.0, uTime * 0.14)));
-        float magmaField = fbm(p * 1.65 + (warp - 0.5) * 1.5);
-        float cracks = 1.0 - smoothstep(0.0, 0.28, abs(magmaField - 0.52));
+        // Slowly flowing incandescent molten metal along the stone crucible channel
+        vec2 p = vPos.xz * 2.4 - vec2(0.0, uTime * 0.42);
+        vec2 warp = vec2(fbm(p + vec2(0.0, uTime * 0.25)), fbm(p * 1.4 - vec2(uTime * 0.18, 0.0)));
+        float field = fbm(p * 1.6 + (warp - 0.5) * 1.35);
+        float crust = smoothstep(0.32, 0.76, field);
 
-        // Cooled dark obsidian crust plates floating over incandescent magma fissures
-        vec3 basaltCrust = vec3(0.07, 0.04, 0.03);
-        vec3 deepEmber   = vec3(0.72, 0.14, 0.01);
-        vec3 brightMagma = vec3(1.00, 0.44, 0.04);
-        vec3 whiteHot    = vec3(1.00, 0.90, 0.46);
+        vec3 darkSlag   = vec3(0.09, 0.04, 0.03);
+        vec3 deepRed    = vec3(0.76, 0.16, 0.01);
+        vec3 brightLava = vec3(1.00, 0.46, 0.05);
+        vec3 whiteHot   = vec3(1.00, 0.90, 0.52);
 
-        float heat = clamp(cracks * 0.78 + smoothstep(0.42, 0.78, magmaField) * 0.55, 0.0, 1.0);
-        vec3 col = mix(basaltCrust, deepEmber, smoothstep(0.18, 0.48, heat));
-        col = mix(col, brightMagma, smoothstep(0.45, 0.76, heat));
-        col = mix(col, whiteHot, smoothstep(0.76, 0.96, heat));
+        vec3 col = mix(darkSlag, deepRed, smoothstep(0.15, 0.45, crust));
+        col = mix(col, brightLava, smoothstep(0.42, 0.72, crust));
+        col = mix(col, whiteHot, smoothstep(0.72, 0.94, crust));
 
-        // Cooler darker edge right where magma touches the stone walls
-        float r = length(vPos.xz);
-        float wallCool = smoothstep(2.48, 2.75, r) * smoothstep(4.02, 3.74, r);
-        col = mix(basaltCrust * 1.2, col, mix(0.35, 1.0, wallCool));
-
-        gl_FragColor = vec4(col * 1.38, 1.0);
+        // Subtle cooler border against stone channel walls
+        float edgeCool = smoothstep(0.46, 0.30, abs(vPos.x)) * smoothstep(1.08, 0.88, abs(vPos.z));
+        col = mix(darkSlag * 1.2, col, mix(0.35, 1.0, edgeCool));
+        gl_FragColor = vec4(col * 1.32, 1.0);
       }
     `,
   });
-  const lavaRing = new THREE.Mesh(lavaGeo, lavaMat);
-  lavaRing.position.y = 0.58;
-  forgeGroup.add(lavaRing);
+  const lavaTrough = new THREE.Mesh(lavaGeo, lavaMat);
+  lavaTrough.position.set(-1.55, floorY + 0.06, 0.52);
+  forgeGroup.add(lavaTrough);
 
-  // Iron-Banded Heavy Oak Anvil Block Stump resting solidly on the inner stone plinth (y = 1.40 -> 1.94)
-  const stumpGeo = new THREE.CylinderGeometry(1.18, 1.28, 0.56, 20);
-  const stumpHoopGeo = new THREE.TorusGeometry(1.22, 0.04, 8, 24);
+  // Heavy forged-iron grate bars spanning over the molten slag channel
+  const grateBarGeo = new THREE.BoxGeometry(0.96, 0.035, 0.045);
+  for (let g = 0; g < 7; g++) {
+    const bar = new THREE.Mesh(grateBarGeo, forgedIronMat);
+    bar.position.set(-1.55, floorY + 0.115, -0.35 + g * 0.29);
+    bar.castShadow = true;
+    forgeGroup.add(bar);
+  }
+
+  // 3. Monumental Stone Masonry Blacksmith Hearth Furnace, Arched Firebox, Vaulted Hood & Tall Chimney
+  const hearthZ = -2.25;
+  const hearthGroup = new THREE.Group();
+  hearthGroup.position.set(0, floorY, hearthZ);
+
+  // Heavy lower stone hearth plinth (solid waist-high forge table with carved lip)
+  const hearthBaseGeo = new THREE.BoxGeometry(3.25, 1.12, 1.85);
+  applyWorldBoxUVs(hearthBaseGeo, 4.4);
+  const hearthBase = new THREE.Mesh(hearthBaseGeo, forgeBasaltMat);
+  hearthBase.position.y = 0.56;
+  hearthBase.castShadow = true;
+  hearthBase.receiveShadow = true;
+
+  const hearthLedgeGeo = new THREE.BoxGeometry(3.48, 0.15, 2.04);
+  applyWorldBoxUVs(hearthLedgeGeo, 4.4);
+  const hearthLedge = new THREE.Mesh(hearthLedgeGeo, stoneMat);
+  hearthLedge.position.y = 1.18;
+  hearthLedge.castShadow = true;
+  hearthLedge.receiveShadow = true;
+
+  // Recessed firebed back wall & twin heavy masonry side piers framing the roaring hearth
+  const hearthBackGeo = new THREE.BoxGeometry(3.15, 1.78, 0.48);
+  applyWorldBoxUVs(hearthBackGeo, 4.4);
+  const hearthBack = new THREE.Mesh(hearthBackGeo, forgeBasaltMat);
+  hearthBack.position.set(0, 2.12, -0.68);
+  hearthBack.castShadow = true;
+  hearthBack.receiveShadow = true;
+
+  const hearthPierGeo = new THREE.BoxGeometry(0.68, 1.68, 1.38);
+  applyWorldBoxUVs(hearthPierGeo, 4.2);
+  const pierL = new THREE.Mesh(hearthPierGeo, forgeBasaltMat);
+  pierL.position.set(-1.24, 2.08, 0.08);
+  pierL.castShadow = true;
+  pierL.receiveShadow = true;
+  const pierR = new THREE.Mesh(hearthPierGeo, forgeBasaltMat);
+  pierR.position.set(1.24, 2.08, 0.08);
+  pierR.castShadow = true;
+  pierR.receiveShadow = true;
+
+  // Carved stone firebox arch lintel spanning between the two stone piers
+  const hearthLintelGeo = new THREE.BoxGeometry(3.38, 0.34, 1.56);
+  applyWorldBoxUVs(hearthLintelGeo, 4.2);
+  const hearthLintel = new THREE.Mesh(hearthLintelGeo, stoneMat);
+  hearthLintel.position.set(0, 2.98, 0.08);
+  hearthLintel.castShadow = true;
+  hearthLintel.receiveShadow = true;
+
+  // Sculpted stone voussoir keystone arch accent on the front face of the hearth opening
+  const hearthArchShape = new THREE.Shape();
+  hearthArchShape.moveTo(-1.05, 0);
+  hearthArchShape.lineTo(-1.05, 0.72);
+  hearthArchShape.lineTo(1.05, 0.72);
+  hearthArchShape.lineTo(1.05, 0);
+  hearthArchShape.absarc(0, 0, 0.90, 0, Math.PI, false);
+  hearthArchShape.closePath();
+  const hearthArchGeo = new THREE.ExtrudeGeometry(hearthArchShape, {
+    depth: 0.24,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.03,
+    bevelSegments: 2,
+  });
+  applyWorldBoxUVs(hearthArchGeo, 3.8);
+  const hearthArch = new THREE.Mesh(hearthArchGeo, stoneMat);
+  hearthArch.position.set(0, 2.18, 0.66);
+  hearthArch.castShadow = true;
+
+  // Tapered corbeled stone smoke hood (hotte) rising cleanly into the tall chimney stack
+  const hoodGeo = new THREE.CylinderGeometry(0.95, 2.18, 1.55, 4);
+  hoodGeo.rotateY(Math.PI / 4);
+  applyWorldBoxUVs(hoodGeo, 4.4);
+  const hood = new THREE.Mesh(hoodGeo, forgeBasaltMat);
+  hood.scale.set(1.08, 1.0, 0.68);
+  hood.position.set(0, 3.90, -0.05);
+  hood.castShadow = true;
+  hood.receiveShadow = true;
+
+  // Tall tapered masonry chimney stack piercing cleanly above the slate forge roof (top y = 7.2m!)
+  const chimneyGeo = new THREE.BoxGeometry(1.32, 2.55, 1.18);
+  applyWorldBoxUVs(chimneyGeo, 4.2);
+  const chimney = new THREE.Mesh(chimneyGeo, forgeBasaltMat);
+  chimney.position.set(0, 5.88, -0.18);
+  chimney.castShadow = true;
+  chimney.receiveShadow = true;
+
+  // Corbeled chimney cap crown + dark flue opening + 2 wrought-iron reinforcement bands
+  const chimCapGeo = new THREE.BoxGeometry(1.62, 0.24, 1.48);
+  applyWorldBoxUVs(chimCapGeo, 3.8);
+  const chimCap = new THREE.Mesh(chimCapGeo, stoneMat);
+  chimCap.position.set(0, 7.18, -0.18);
+  chimCap.castShadow = true;
+
+  const chimBandGeo = new THREE.BoxGeometry(1.38, 0.08, 1.24);
+  const chimBand1 = new THREE.Mesh(chimBandGeo, forgedIronMat);
+  chimBand1.position.set(0, 5.35, -0.18);
+  const chimBand2 = new THREE.Mesh(chimBandGeo, forgedIronMat);
+  chimBand2.position.set(0, 6.45, -0.18);
+
+  // Incandescent sculpted coal bed inside the recessed firebox
+  const coalBedGeo = new THREE.DodecahedronGeometry(0.68, 2);
+  const coalBed = new THREE.Mesh(coalBedGeo, glowingCoalMat);
+  coalBed.scale.set(1.22, 0.42, 0.92);
+  coalBed.position.set(0, 1.32, 0.05);
+
+  // Additional glowing & dark charcoal chunks scattered around the firepit edge
+  const coalChunkGeo = new THREE.DodecahedronGeometry(0.14, 0);
+  for (let c = 0; c < 12; c++) {
+    const a = (c / 12) * Math.PI * 2;
+    const rad = 0.45 + (c % 3) * 0.16;
+    const chunk = new THREE.Mesh(coalChunkGeo, c % 3 === 0 ? glowingCoalMat : coalDarkMat);
+    chunk.position.set(Math.cos(a) * rad * 1.15, 1.28 + (c % 2) * 0.08, 0.05 + Math.sin(a) * rad * 0.72);
+    chunk.rotation.set(c * 0.8, c * 1.1, c * 0.5);
+    hearthGroup.add(chunk);
+  }
+
+  // Roaring live 3D forge fire right atop the incandescent coal mound
+  const hearthFire = create3DBurningFire(1.35, 4.7, fireMaterials, smokeMaterials, disposables);
+  hearthFire.group.position.set(0, 1.38, 0.04);
+  hearthFire.light.intensity = 9.5;
+  hearthFire.light.distance = 22;
+
+  // Chimney flue smoke plume rising slowly into the valley sky above the stone cap
+  const flueSmoke = create3DBurningFire(1.25, 12.1, fireMaterials, smokeMaterials, disposables);
+  flueSmoke.group.position.set(0, 7.12, -0.18);
+  // Hide flame planes inside chimney cap so ONLY the rising realistic smoke column emerges!
+  flueSmoke.group.children.forEach((child, idx) => {
+    if (idx < 3) child.visible = false;
+  });
+  flueSmoke.light.intensity = 0;
+
+  hearthGroup.add(
+    hearthBase,
+    hearthLedge,
+    hearthBack,
+    pierL,
+    pierR,
+    hearthLintel,
+    hearthArch,
+    hood,
+    chimney,
+    chimCap,
+    chimBand1,
+    chimBand2,
+    coalBed,
+    hearthFire.group,
+    flueSmoke.group
+  );
+  forgeGroup.add(hearthGroup);
+
+  // 4. Animated Oak & Pleated-Leather Blacksmith Bellows (Soufflet de Forge) feeding the hearth
+  const bellowsGroup = new THREE.Group();
+  bellowsGroup.position.set(-2.38, floorY, hearthZ + 0.35);
+  bellowsGroup.rotation.y = 0.22;
+
+  // Timber A-frame stand supporting the heavy blacksmith bellows
+  const bLegGeo = new THREE.BoxGeometry(0.11, 1.62, 0.11);
+  const bLeg1 = new THREE.Mesh(bLegGeo, forgeOakMat);
+  bLeg1.position.set(-0.35, 0.78, -0.32);
+  bLeg1.rotation.z = -0.14;
+  const bLeg2 = new THREE.Mesh(bLegGeo, forgeOakMat);
+  bLeg2.position.set(-0.35, 0.78, 0.32);
+  bLeg2.rotation.z = -0.14;
+  const bCrossGeo = new THREE.BoxGeometry(0.12, 0.12, 0.86);
+  const bCross = new THREE.Mesh(bCrossGeo, forgeOakMat);
+  bCross.position.set(-0.28, 1.32, 0);
+  bellowsGroup.add(bLeg1, bLeg2, bCross);
+
+  // Teardrop-shaped oak bellows board profile
+  const bellowsShape = new THREE.Shape();
+  bellowsShape.moveTo(0.82, 0);
+  bellowsShape.quadraticCurveTo(0.25, 0.44, -0.45, 0.42);
+  bellowsShape.quadraticCurveTo(-0.88, 0.36, -0.88, 0);
+  bellowsShape.quadraticCurveTo(-0.88, -0.36, -0.45, -0.42);
+  bellowsShape.quadraticCurveTo(0.25, -0.44, 0.82, 0);
+  const bellowsBoardGeo = new THREE.ExtrudeGeometry(bellowsShape, {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.015,
+    bevelSegments: 2,
+  });
+  bellowsBoardGeo.rotateX(Math.PI / 2);
+  applyWorldBoxUVs(bellowsBoardGeo, 2.5);
+
+  const bellowsChamber = new THREE.Group();
+  bellowsChamber.position.set(0.0, 1.42, 0);
+
+  const bellowsBottom = new THREE.Mesh(bellowsBoardGeo, forgeOakMat);
+  bellowsBottom.position.y = -0.18;
+  bellowsBottom.castShadow = true;
+
+  // Hinged top oak leaf (pivots cleanly around the brass nozzle end x = +0.78!)
+  const bellowsTopPivot = new THREE.Group();
+  bellowsTopPivot.position.set(0.76, 0.0, 0);
+  const bellowsTop = new THREE.Mesh(bellowsBoardGeo, forgeOakMat);
+  bellowsTop.position.set(-0.76, 0.24, 0);
+  bellowsTop.castShadow = true;
+  // Iron pump lever handle extending off the back of the top leaf
+  const leverGeo = new THREE.CylinderGeometry(0.025, 0.032, 0.85, 8);
+  leverGeo.rotateZ(Math.PI / 2);
+  const leverMesh = new THREE.Mesh(leverGeo, forgedIronMat);
+  leverMesh.position.set(-1.72, 0.24, 0);
+  bellowsTopPivot.add(bellowsTop, leverMesh);
+
+  // Pleated dark leather accordion chamber between top & bottom boards
+  const bellowsLeatherGeo = new THREE.ExtrudeGeometry(bellowsShape, {
+    depth: 0.36,
+    bevelEnabled: false,
+  });
+  bellowsLeatherGeo.rotateX(Math.PI / 2);
+  bellowsLeatherGeo.scale(0.92, 1.0, 0.92);
+  const bellowsPleats = new THREE.Mesh(bellowsLeatherGeo, forgeLeatherMat);
+  bellowsPleats.position.y = 0.20;
+  bellowsPleats.castShadow = true;
+
+  // Forged brass tuyère air nozzle feeding straight into the stone firebox wall
+  const tuyereGeo = new THREE.CylinderGeometry(0.055, 0.105, 0.72, 12);
+  tuyereGeo.rotateZ(-Math.PI / 2);
+  const tuyere = new THREE.Mesh(tuyereGeo, brushedGoldMat);
+  tuyere.position.set(1.02, -0.02, 0);
+  tuyere.castShadow = true;
+
+  bellowsChamber.add(bellowsBottom, bellowsPleats, bellowsTopPivot, tuyere);
+  bellowsGroup.add(bellowsChamber);
+  forgeGroup.add(bellowsGroup);
+
+  // 5. Heavy Timber-Framed Open Blacksmith Workshop Shelter (4 Posts + Braces + Pitched Slate Roof)
+  const postPlinthGeo = new THREE.BoxGeometry(0.46, 0.34, 0.46);
+  applyWorldBoxUVs(postPlinthGeo, 2.8);
+  const postGeo = new THREE.BoxGeometry(0.26, 3.45, 0.26);
+  applyWorldBoxUVs(postGeo, 3.2);
+  const braceGeo = new THREE.BoxGeometry(0.16, 1.15, 0.16);
+  applyWorldBoxUVs(braceGeo, 2.6);
+
+  const postCoords: [number, number][] = [
+    [-3.15, -2.35],
+    [3.15, -2.35],
+    [-3.15, 2.35],
+    [3.15, 2.35],
+  ];
+  for (const [px, pz] of postCoords) {
+    const plinth = new THREE.Mesh(postPlinthGeo, stoneMat);
+    plinth.position.set(px, floorY + 0.17, pz);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    const post = new THREE.Mesh(postGeo, forgeOakMat);
+    post.position.set(px, floorY + 0.34 + 1.725, pz);
+    post.castShadow = true;
+    post.receiveShadow = true;
+    forgeGroup.add(plinth, post);
+
+    // Diagonal timber knee-brace along X into header beam
+    const braceX = new THREE.Mesh(braceGeo, forgeOakMat);
+    const sx = px < 0 ? 1 : -1;
+    braceX.position.set(px + sx * 0.42, floorY + 3.32, pz);
+    braceX.rotation.z = sx * -0.78;
+    braceX.castShadow = true;
+    forgeGroup.add(braceX);
+
+    // Diagonal timber knee-brace along Z into side wall plate
+    const braceZ = new THREE.Mesh(braceGeo, forgeOakMat);
+    const sz = pz < 0 ? 1 : -1;
+    braceZ.position.set(px, floorY + 3.32, pz + sz * 0.42);
+    braceZ.rotation.x = sz * 0.78;
+    braceZ.castShadow = true;
+    forgeGroup.add(braceZ);
+  }
+
+  // Horizontal heavy oak tie-beams & side wall plates at eave height (eaveY = floorY + 3.76 = 4.20m)
+  const eaveY = floorY + 3.76;
+  const frontBeamGeo = new THREE.BoxGeometry(6.95, 0.28, 0.28);
+  applyWorldBoxUVs(frontBeamGeo, 3.8);
+  const sideBeamGeo = new THREE.BoxGeometry(0.28, 0.28, 5.45);
+  applyWorldBoxUVs(sideBeamGeo, 3.8);
+
+  const frontBeam = new THREE.Mesh(frontBeamGeo, forgeOakMat);
+  frontBeam.position.set(0, eaveY, 2.35);
+  frontBeam.castShadow = true;
+  const backBeam = new THREE.Mesh(frontBeamGeo, forgeOakMat);
+  backBeam.position.set(0, eaveY, -2.35);
+  backBeam.castShadow = true;
+  const leftBeam = new THREE.Mesh(sideBeamGeo, forgeOakMat);
+  leftBeam.position.set(-3.15, eaveY, 0);
+  leftBeam.castShadow = true;
+  const rightBeam = new THREE.Mesh(sideBeamGeo, forgeOakMat);
+  rightBeam.position.set(3.15, eaveY, 0);
+  rightBeam.castShadow = true;
+  forgeGroup.add(frontBeam, backBeam, leftBeam, rightBeam);
+
+  // Pitched dark-slate gable roof slopes (open front gable with exposed oak king-post truss!)
+  const roofSlopeLen = 3.55;
+  const roofPitch = 0.44; // ~25° medieval workshop roof pitch
+  const roofSlopeGeo = new THREE.BoxGeometry(7.65, 0.16, roofSlopeLen);
+  applyWorldBoxUVs(roofSlopeGeo, 4.2);
+
+  const roofFront = new THREE.Mesh(roofSlopeGeo, forgeSlateRoofMat);
+  roofFront.position.set(0, eaveY + 0.82, 1.56);
+  roofFront.rotation.x = roofPitch;
+  roofFront.castShadow = true;
+  roofFront.receiveShadow = true;
+
+  const roofBack = new THREE.Mesh(roofSlopeGeo, forgeSlateRoofMat);
+  roofBack.position.set(0, eaveY + 0.82, -1.56);
+  roofBack.rotation.x = -roofPitch;
+  roofBack.castShadow = true;
+  roofBack.receiveShadow = true;
+
+  // Iron-capped timber ridge beam & front decorative king-post truss
+  const ridgeBeamGeo = new THREE.BoxGeometry(7.78, 0.22, 0.24);
+  applyWorldBoxUVs(ridgeBeamGeo, 3.5);
+  const ridgeBeam = new THREE.Mesh(ridgeBeamGeo, forgeOakMat);
+  ridgeBeam.position.set(0, eaveY + 1.58, 0);
+  ridgeBeam.castShadow = true;
+
+  const kingPostGeo = new THREE.BoxGeometry(0.20, 1.48, 0.20);
+  applyWorldBoxUVs(kingPostGeo, 2.8);
+  const kingPostF = new THREE.Mesh(kingPostGeo, forgeOakMat);
+  kingPostF.position.set(0, eaveY + 0.78, 2.35);
+  const kingPostB = new THREE.Mesh(kingPostGeo, forgeOakMat);
+  kingPostB.position.set(0, eaveY + 0.78, -2.35);
+  forgeGroup.add(roofFront, roofBack, ridgeBeam, kingPostF, kingPostB);
+
+  // Exposed dark oak rafters under the slate roof for crisp realistic underside detail
+  const rafterGeo = new THREE.BoxGeometry(0.12, 0.14, roofSlopeLen - 0.15);
+  for (let r = -3; r <= 3; r++) {
+    const rx = r * 1.12;
+    const rafF = new THREE.Mesh(rafterGeo, forgeOakMat);
+    rafF.position.set(rx, eaveY + 0.72, 1.56);
+    rafF.rotation.x = roofPitch;
+    const rafB = new THREE.Mesh(rafterGeo, forgeOakMat);
+    rafB.position.set(rx, eaveY + 0.72, -1.56);
+    rafB.rotation.x = -roofPitch;
+    forgeGroup.add(rafF, rafB);
+  }
+
+  // 6. True-Scale Hero Anvil Station (Iron-Bound Oak Block + Sculpted London-Pattern Anvil + Hammer + Glowing Sword!)
+  const anvilStation = new THREE.Group();
+  anvilStation.position.set(0.22, floorY, 0.42);
+  anvilStation.rotation.y = -0.26;
+
+  // Heavy split-oak anvil stump resting solidly on the flagstone floor (y = 0 -> 0.74m)
+  const stumpGeo = new THREE.CylinderGeometry(0.56, 0.62, 0.74, 20);
+  const stumpHoopGeo = new THREE.TorusGeometry(0.59, 0.028, 8, 24);
   stumpHoopGeo.rotateX(Math.PI / 2);
   const stump = new THREE.Mesh(stumpGeo, barkMat);
-  stump.position.y = 1.67;
+  stump.position.y = 0.37;
   stump.castShadow = true;
   stump.receiveShadow = true;
   const hoop1 = new THREE.Mesh(stumpHoopGeo, forgedIronMat);
-  hoop1.position.y = 1.54;
+  hoop1.position.y = 0.22;
   const hoop2 = new THREE.Mesh(stumpHoopGeo, forgedIronMat);
-  hoop2.position.y = 1.82;
-  forgeGroup.add(stump, hoop1, hoop2);
+  hoop2.position.y = 0.56;
+  anvilStation.add(stump, hoop1, hoop2);
 
-  // Sculpted Adamantine Anvil with clean world-scale metal UVs (flat working table at exact y = 3.20m)
-  const anvilBaseY = 1.94;
+  // Sculpted London-Pattern Forged Steel Anvil (realistic waist-high hero proportions: height = 0.66m)
+  const anvilBaseY = 0.74;
   const anvilShape = new THREE.Shape();
-  anvilShape.moveTo(-1.05, 0);
-  anvilShape.lineTo(1.05, 0);
-  anvilShape.lineTo(0.76, 0.34);
-  anvilShape.lineTo(0.48, 0.74);
-  anvilShape.lineTo(1.62, 1.04); // Tapered bick/horn
-  anvilShape.lineTo(1.62, 1.14);
-  anvilShape.lineTo(0.74, 1.20);
-  anvilShape.lineTo(-1.24, 1.20); // Flat working face & heel
-  anvilShape.lineTo(-1.12, 0.88);
-  anvilShape.lineTo(-0.50, 0.74);
-  anvilShape.lineTo(-0.76, 0.34);
+  anvilShape.moveTo(-0.56, 0);
+  anvilShape.lineTo(0.56, 0);
+  anvilShape.lineTo(0.42, 0.16);
+  anvilShape.lineTo(0.26, 0.38);
+  anvilShape.lineTo(0.62, 0.50);
+  anvilShape.lineTo(0.58, 0.62);
+  anvilShape.lineTo(-0.74, 0.62); // Flat working face & crisp heel
+  anvilShape.lineTo(-0.68, 0.44);
+  anvilShape.lineTo(-0.28, 0.38);
+  anvilShape.lineTo(-0.42, 0.16);
   anvilShape.closePath();
 
   const anvilGeo = new THREE.ExtrudeGeometry(anvilShape, {
-    depth: 0.82,
+    depth: 0.40,
     bevelEnabled: true,
-    bevelThickness: 0.06,
-    bevelSize: 0.06,
+    bevelThickness: 0.035,
+    bevelSize: 0.035,
     bevelSegments: 3,
   });
-  anvilGeo.translate(0, anvilBaseY, -0.41);
-  applyWorldBoxUVs(anvilGeo, 3.2);
+  anvilGeo.translate(0, anvilBaseY, -0.20);
+  applyWorldBoxUVs(anvilGeo, 2.2);
   const anvilMesh = new THREE.Mesh(anvilGeo, adamantineSteelMat);
   anvilMesh.castShadow = true;
   anvilMesh.receiveShadow = true;
-  forgeGroup.add(anvilMesh);
 
-  // Top flat working face is at exact y = anvilBaseY (1.94) + 1.20 + bevel (0.06) = 3.20m!
-  const anvilTopY = 3.20;
+  // Smooth rounded conical anvil horn (bick) projecting seamlessly from the front table!
+  const hornGeo = new THREE.ConeGeometry(0.165, 0.68, 16);
+  hornGeo.rotateZ(-Math.PI / 2);
+  applyWorldBoxUVs(hornGeo, 2.0);
+  const hornMesh = new THREE.Mesh(hornGeo, adamantineSteelMat);
+  hornMesh.position.set(0.84, anvilBaseY + 0.50, 0);
+  hornMesh.castShadow = true;
+  hornMesh.receiveShadow = true;
 
-  // Sculpted Blacksmith's Forging Hammer resting CLEANLY FLAT atop the anvil face (ZERO clipping!)
+  // Dark square hardy hole recess cut into the anvil heel
+  const hardyGeo = new THREE.BoxGeometry(0.075, 0.02, 0.075);
+  const hardyHole = new THREE.Mesh(hardyGeo, coalDarkMat);
+  hardyHole.position.set(-0.54, anvilBaseY + 0.652, 0);
+
+  anvilStation.add(anvilMesh, hornMesh, hardyHole);
+
+  // Exact flat working face height: anvilBaseY (0.74) + 0.62 + bevel (0.035) = 1.395m!
+  const anvilTopY = 1.395;
+
+  // Sculpted Blacksmith's Cross-Peen Forging Hammer resting 100% FLUSH on the anvil face (ZERO clipping!)
   const hammerGroup = new THREE.Group();
-  hammerGroup.position.set(-0.34, anvilTopY, 0.04);
-  hammerGroup.rotation.y = 0.42;
+  hammerGroup.position.set(-0.24, anvilTopY, 0.05);
+  hammerGroup.rotation.y = 0.52;
 
-  // Chamfered forged steel hammer head resting on its side (height = 0.22m -> center y = 0.11m, bottom y = 0.00m)
-  const headBodyGeo = new THREE.CylinderGeometry(0.118, 0.118, 0.36, 8);
+  const headBodyGeo = new THREE.CylinderGeometry(0.074, 0.074, 0.24, 8);
   headBodyGeo.rotateZ(Math.PI / 2);
-  applyWorldBoxUVs(headBodyGeo, 2.0);
+  applyWorldBoxUVs(headBodyGeo, 1.4);
   const headBody = new THREE.Mesh(headBodyGeo, adamantineSteelMat);
-  headBody.position.set(0, 0.11, 0);
+  headBody.position.set(0, 0.072, 0);
   headBody.castShadow = true;
 
-  // Polished striking face & tapered cross-peen + brushed brass center collar
-  const headFaceGeo = new THREE.CylinderGeometry(0.112, 0.118, 0.07, 8);
+  const headFaceGeo = new THREE.CylinderGeometry(0.068, 0.074, 0.045, 8);
   headFaceGeo.rotateZ(Math.PI / 2);
   const headFace = new THREE.Mesh(headFaceGeo, forgedIronMat);
-  headFace.position.set(0.21, 0.11, 0);
+  headFace.position.set(0.135, 0.072, 0);
 
-  const headPeenGeo = new THREE.BoxGeometry(0.10, 0.20, 0.09);
+  const headPeenGeo = new THREE.BoxGeometry(0.065, 0.13, 0.055);
   const headPeen = new THREE.Mesh(headPeenGeo, forgedIronMat);
-  headPeen.position.set(-0.22, 0.11, 0);
+  headPeen.position.set(-0.14, 0.072, 0);
 
-  const headCollarGeo = new THREE.BoxGeometry(0.12, 0.23, 0.24);
+  const headCollarGeo = new THREE.BoxGeometry(0.08, 0.15, 0.155);
   const headCollar = new THREE.Mesh(headCollarGeo, brushedGoldMat);
-  headCollar.position.set(0, 0.112, 0);
+  headCollar.position.set(0, 0.074, 0);
 
-  // Turned dark oak handle extending horizontally out of the eye & gently kissing the anvil surface
   const handlePivot = new THREE.Group();
-  handlePivot.position.set(0, 0.11, 0);
-  handlePivot.rotation.x = 0.068; // Gentle natural downward rest slope so pommel sits right at y = 0.005m
+  handlePivot.position.set(0, 0.072, 0);
+  handlePivot.rotation.x = 0.072; // Gentle downward rest angle so pommel kisses the anvil surface
 
-  const handleGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.86, 12);
+  const handleGeo = new THREE.CylinderGeometry(0.022, 0.028, 0.56, 10);
   handleGeo.rotateX(Math.PI / 2);
-  const handleMesh = new THREE.Mesh(handleGeo, barkMat);
-  handleMesh.position.set(0, 0, 0.43);
+  const handleMesh = new THREE.Mesh(handleGeo, forgeOakMat);
+  handleMesh.position.set(0, 0, 0.28);
   handleMesh.castShadow = true;
 
-  const gripWrapGeo = new THREE.CylinderGeometry(0.044, 0.046, 0.28, 12);
+  const gripWrapGeo = new THREE.CylinderGeometry(0.030, 0.031, 0.19, 10);
   gripWrapGeo.rotateX(Math.PI / 2);
-  const gripWrap = new THREE.Mesh(gripWrapGeo, leatherMat);
-  gripWrap.position.set(0, 0, 0.70);
+  const gripWrap = new THREE.Mesh(gripWrapGeo, forgeLeatherMat);
+  gripWrap.position.set(0, 0, 0.45);
 
-  const pommelCapGeo = new THREE.SphereGeometry(0.046, 10, 8);
+  const pommelCapGeo = new THREE.SphereGeometry(0.031, 10, 8);
   const pommelCap = new THREE.Mesh(pommelCapGeo, brushedGoldMat);
-  pommelCap.position.set(0, 0, 0.86);
+  pommelCap.position.set(0, 0, 0.56);
 
   handlePivot.add(handleMesh, gripWrap, pommelCap);
   hammerGroup.add(headBody, headFace, headPeen, headCollar, handlePivot);
-  forgeGroup.add(hammerGroup);
+  anvilStation.add(hammerGroup);
 
-  // Glowing Red-Hot Forged Adamantine Ingot cooling cleanly on the anvil table beside the hammer
-  const ingotGeo = new THREE.BoxGeometry(0.46, 0.09, 0.16);
-  const ingotMat = new THREE.MeshStandardMaterial({
-    color: 0x3e1508,
-    emissive: 0xff5a12,
-    emissiveIntensity: 2.8,
-    roughness: 0.45,
-    metalness: 0.65,
+  // Glowing Incandescent Half-Forged Adamantine Blade Blank held by Iron Forging Tongs atop the anvil!
+  const bladeBlankGeo = new THREE.BoxGeometry(0.76, 0.032, 0.11);
+  const bladeTipGeo = new THREE.ConeGeometry(0.078, 0.22, 4);
+  bladeTipGeo.rotateY(Math.PI / 4);
+  bladeTipGeo.rotateZ(-Math.PI / 2);
+  bladeTipGeo.scale(1, 0.29, 1);
+
+  const hotMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x421406,
+    emissive: 0xff6214,
+    emissiveIntensity: 3.4,
+    roughness: 0.42,
+    metalness: 0.72,
   });
-  const hotIngot = new THREE.Mesh(ingotGeo, ingotMat);
-  hotIngot.position.set(0.42, anvilTopY + 0.045, -0.12);
-  hotIngot.rotation.y = -0.28;
-  forgeGroup.add(hotIngot);
+  const hotBladeGroup = new THREE.Group();
+  hotBladeGroup.position.set(0.24, anvilTopY + 0.018, -0.06);
+  hotBladeGroup.rotation.y = -0.35;
+  const bladeBody = new THREE.Mesh(bladeBlankGeo, hotMetalMat);
+  const bladeTip = new THREE.Mesh(bladeTipGeo, hotMetalMat);
+  bladeTip.position.set(0.49, 0, 0);
+  // Iron tongs gripping the cooled tang of the blade
+  const tongArmGeo = new THREE.CylinderGeometry(0.013, 0.015, 0.62, 6);
+  tongArmGeo.rotateZ(Math.PI / 2);
+  const tong1 = new THREE.Mesh(tongArmGeo, forgedIronMat);
+  tong1.position.set(-0.56, 0.01, 0.035);
+  tong1.rotation.y = 0.11;
+  const tong2 = new THREE.Mesh(tongArmGeo, forgedIronMat);
+  tong2.position.set(-0.56, 0.01, -0.035);
+  tong2.rotation.y = -0.11;
+  hotBladeGroup.add(bladeBody, bladeTip, tong1, tong2);
+  anvilStation.add(hotBladeGroup);
 
-  // Iron-Banded Wooden Quenching Barrel beside the anvil on the stone plinth
-  const barrelGeo = new THREE.CylinderGeometry(0.44, 0.40, 0.92, 16);
-  const barrelHoopGeo = new THREE.TorusGeometry(0.43, 0.022, 8, 20);
+  forgeGroup.add(anvilStation);
+
+  // 7. Authentic Oak-Staved Quenching Barrel (16 Real Plank Staves + Riveted Iron Hoops + Dark Oil Surface!)
+  const barrelGroup = new THREE.Group();
+  barrelGroup.position.set(1.92, floorY, 0.35);
+
+  const staveCount = 16;
+  const staveGeo = new THREE.BoxGeometry(0.145, 0.88, 0.055);
+  applyWorldBoxUVs(staveGeo, 2.2);
+  for (let st = 0; st < staveCount; st++) {
+    const a = (st / staveCount) * Math.PI * 2;
+    const stave = new THREE.Mesh(staveGeo, forgeOakMat);
+    stave.position.set(Math.cos(a) * 0.38, 0.44, Math.sin(a) * 0.38);
+    stave.rotation.y = -a + Math.PI / 2;
+    stave.castShadow = true;
+    stave.receiveShadow = true;
+    barrelGroup.add(stave);
+  }
+  const barrelHoopGeo = new THREE.TorusGeometry(0.415, 0.019, 8, 24);
   barrelHoopGeo.rotateX(Math.PI / 2);
-  const quenchWaterGeo = new THREE.CircleGeometry(0.39, 16);
+  for (const hy of [0.16, 0.46, 0.74]) {
+    const bh = new THREE.Mesh(barrelHoopGeo, forgedIronMat);
+    bh.position.y = hy;
+    barrelGroup.add(bh);
+  }
+  const quenchWaterGeo = new THREE.CircleGeometry(0.365, 20);
   quenchWaterGeo.rotateX(-Math.PI / 2);
-  const quenchWaterMat = new THREE.MeshStandardMaterial({
-    color: 0x173848,
-    roughness: 0.12,
-    metalness: 0.25,
+  const quenchWaterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0d2630,
+    roughness: 0.08,
+    metalness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
   });
-  const barrel = new THREE.Mesh(barrelGeo, barkMat);
-  barrel.position.set(-1.72, 1.82, 0.72);
-  barrel.castShadow = true;
-  const bHoop1 = new THREE.Mesh(barrelHoopGeo, forgedIronMat);
-  bHoop1.position.set(-1.72, 1.56, 0.72);
-  const bHoop2 = new THREE.Mesh(barrelHoopGeo, forgedIronMat);
-  bHoop2.position.set(-1.72, 2.08, 0.72);
   const qWater = new THREE.Mesh(quenchWaterGeo, quenchWaterMat);
-  qWater.position.set(-1.72, 2.24, 0.72);
-  forgeGroup.add(barrel, bHoop1, bHoop2, qWater);
+  qWater.position.y = 0.78;
+  barrelGroup.add(qWater);
+  forgeGroup.add(barrelGroup);
 
-  // Twin roaring iron braziers framing the forge entrance bridge
-  const braz1 = createIronBrazier(forgedIronMat, 1.15, 3.4, fireMaterials, smokeMaterials, disposables);
-  braz1.group.position.set(-3.3, 0.56, 2.55);
-  const braz2 = createIronBrazier(forgedIronMat, 1.15, 6.8, fireMaterials, smokeMaterials, disposables);
-  braz2.group.position.set(3.3, 0.56, 2.55);
-  forgeGroup.add(braz1.group, braz2.group);
+  // 8. Oak & Wrought-Iron Weapon & Tool Rack holding freshly tempered steel swords + sledgehammer
+  const rackGroup = new THREE.Group();
+  rackGroup.position.set(2.38, floorY, -1.25);
+  rackGroup.rotation.y = -0.58;
 
-  const forgeLight = new THREE.PointLight(0xff6b1c, 8.8, 28, 1.5);
-  forgeLight.position.set(0, 3.6, 0.6);
+  const rackPostGeo = new THREE.BoxGeometry(0.09, 1.52, 0.09);
+  const rackBarGeo = new THREE.BoxGeometry(1.48, 0.09, 0.12);
+  const rackFootGeo = new THREE.BoxGeometry(0.14, 0.10, 0.56);
+  const rPostL = new THREE.Mesh(rackPostGeo, forgeOakMat);
+  rPostL.position.set(-0.65, 0.76, 0);
+  const rPostR = new THREE.Mesh(rackPostGeo, forgeOakMat);
+  rPostR.position.set(0.65, 0.76, 0);
+  const rFootL = new THREE.Mesh(rackFootGeo, forgeOakMat);
+  rFootL.position.set(-0.65, 0.05, 0);
+  const rFootR = new THREE.Mesh(rackFootGeo, forgeOakMat);
+  rFootR.position.set(0.65, 0.05, 0);
+  const rBarTop = new THREE.Mesh(rackBarGeo, forgeOakMat);
+  rBarTop.position.set(0, 1.24, 0);
+  const rBarLow = new THREE.Mesh(rackBarGeo, forgeOakMat);
+  rBarLow.position.set(0, 0.34, 0);
+  rackGroup.add(rPostL, rPostR, rFootL, rFootR, rBarTop, rBarLow);
+
+  // Two freshly forged medieval longswords resting upright in the weapon rack
+  const swordBladeGeo = new THREE.BoxGeometry(0.065, 1.18, 0.018);
+  const swordGuardGeo = new THREE.BoxGeometry(0.32, 0.036, 0.045);
+  const swordGripGeo = new THREE.CylinderGeometry(0.022, 0.024, 0.24, 8);
+  const swordPommelGeo = new THREE.SphereGeometry(0.036, 8, 8);
+  for (let sw = 0; sw < 2; sw++) {
+    const sword = new THREE.Group();
+    sword.position.set(-0.34 + sw * 0.42, 0.06, 0.08);
+    sword.rotation.x = -0.14;
+    const b = new THREE.Mesh(swordBladeGeo, adamantineSteelMat);
+    b.position.y = 0.62;
+    b.castShadow = true;
+    const g = new THREE.Mesh(swordGuardGeo, brushedGoldMat);
+    g.position.y = 1.22;
+    const gr = new THREE.Mesh(swordGripGeo, forgeLeatherMat);
+    gr.position.y = 1.35;
+    const p = new THREE.Mesh(swordPommelGeo, brushedGoldMat);
+    p.position.y = 1.49;
+    sword.add(b, g, gr, p);
+    rackGroup.add(sword);
+  }
+  // Heavy two-handed blacksmith sledgehammer leaning beside the swords
+  const sledgeHandleGeo = new THREE.CylinderGeometry(0.024, 0.028, 1.18, 8);
+  const sledgeHeadGeo = new THREE.BoxGeometry(0.28, 0.14, 0.14);
+  const sledge = new THREE.Group();
+  sledge.position.set(0.42, 0.04, 0.09);
+  sledge.rotation.x = -0.16;
+  const slH = new THREE.Mesh(sledgeHandleGeo, forgeOakMat);
+  slH.position.y = 0.59;
+  const slHd = new THREE.Mesh(sledgeHeadGeo, forgedIronMat);
+  slHd.position.y = 1.16;
+  sledge.add(slH, slHd);
+  rackGroup.add(sledge);
+  forgeGroup.add(rackGroup);
+
+  // 9. Wooden Coal Bunker & Stacked Forged Steel/Adamantine Ingots (front-left workshop edge)
+  const bunkerGroup = new THREE.Group();
+  bunkerGroup.position.set(-2.58, floorY, 1.12);
+  bunkerGroup.rotation.y = 0.35;
+
+  const bunkerGeo = new THREE.BoxGeometry(0.96, 0.56, 0.84);
+  applyWorldBoxUVs(bunkerGeo, 2.4);
+  const bunkerBox = new THREE.Mesh(bunkerGeo, forgeOakMat);
+  bunkerBox.position.y = 0.28;
+  bunkerBox.castShadow = true;
+  bunkerBox.receiveShadow = true;
+  const bunkerCoalMound = new THREE.Mesh(coalBedGeo, coalDarkMat);
+  bunkerCoalMound.scale.set(0.62, 0.34, 0.54);
+  bunkerCoalMound.position.y = 0.58;
+  bunkerGroup.add(bunkerBox, bunkerCoalMound);
+
+  // Neat stacked pyramid of raw forged iron & adamantine ingots right next to the coal bunker
+  const ingotGeo = new THREE.BoxGeometry(0.32, 0.075, 0.11);
+  const ingotOffsets: [number, number, number][] = [
+    [0.72, 0.038, -0.10],
+    [0.72, 0.038, 0.04],
+    [0.72, 0.038, 0.18],
+    [0.72, 0.114, -0.03],
+    [0.72, 0.114, 0.11],
+    [0.72, 0.190, 0.04],
+  ];
+  for (const [ix, iy, iz] of ingotOffsets) {
+    const ing = new THREE.Mesh(ingotGeo, adamantineSteelMat);
+    ing.position.set(ix, iy, iz);
+    ing.castShadow = true;
+    bunkerGroup.add(ing);
+  }
+  forgeGroup.add(bunkerGroup);
+
+  // 10. Hanging Wrought-Iron Forge Lantern suspended from front oak beam
+  const forgeLanternPivot = new THREE.Group();
+  forgeLanternPivot.position.set(1.78, eaveY - 0.14, 2.35);
+  const fChainGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6);
+  const fChain = new THREE.Mesh(fChainGeo, forgedIronMat);
+  fChain.position.y = -0.31;
+  const fLantCapGeo = new THREE.ConeGeometry(0.18, 0.16, 6);
+  const fLantCap = new THREE.Mesh(fLantCapGeo, forgedIronMat);
+  fLantCap.position.y = -0.66;
+  const fLantGlassGeo = new THREE.CylinderGeometry(0.125, 0.10, 0.26, 6);
+  const fLantGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xffd284,
+    emissive: 0xff8a24,
+    emissiveIntensity: 3.4,
+    roughness: 0.25,
+  });
+  const fLantGlass = new THREE.Mesh(fLantGlassGeo, fLantGlassMat);
+  fLantGlass.position.y = -0.84;
+  const fLantBotGeo = new THREE.CylinderGeometry(0.11, 0.06, 0.07, 6);
+  const fLantBot = new THREE.Mesh(fLantBotGeo, forgedIronMat);
+  fLantBot.position.y = -0.99;
+  forgeLanternPivot.add(fChain, fLantCap, fLantGlass, fLantBot);
+  forgeGroup.add(forgeLanternPivot);
+
+  // 11. 85 Animated Rising Golden Forge Sparks drifting from the roaring hearth & glowing blade
+  const sparkCount = 85;
+  const sparkPos = new Float32Array(sparkCount * 3);
+  const sparkMeta = new Float32Array(sparkCount * 3);
+  for (let i = 0; i < sparkCount; i++) {
+    const fromAnvil = i % 3 === 0;
+    sparkPos[i * 3] = fromAnvil ? 0.28 + ((i * 17) % 10 - 5) * 0.09 : ((i * 23) % 14 - 7) * 0.11;
+    sparkPos[i * 3 + 1] = fromAnvil ? floorY + 1.44 : floorY + 1.48;
+    sparkPos[i * 3 + 2] = fromAnvil ? 0.38 + ((i * 13) % 10 - 5) * 0.08 : hearthZ + 0.15 + ((i * 19) % 8 - 4) * 0.09;
+    sparkMeta[i * 3] = (i % 17) / 17; // time phase
+    sparkMeta[i * 3 + 1] = 0.65 + ((i * 31) % 10) * 0.08; // speed
+    sparkMeta[i * 3 + 2] = ((i * 43) % 20 - 10) * 0.06; // horizontal drift
+  }
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+  sparkGeo.setAttribute('aMeta', new THREE.BufferAttribute(sparkMeta, 3));
+  const forgeSparkUniforms = { uTime: { value: 0 } };
+  const forgeSparkMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: forgeSparkUniforms,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      attribute vec3 aMeta;
+      varying float vLife;
+      void main() {
+        float life = fract(aMeta.x + uTime * 0.42 * aMeta.y);
+        vLife = life;
+        vec3 p = position;
+        p.y += life * (1.85 + aMeta.y * 1.15);
+        p.x += sin(uTime * 3.6 + aMeta.x * 24.0) * 0.24 * life + aMeta.z * life;
+        p.z += cos(uTime * 2.9 + aMeta.x * 19.0) * 0.22 * life + 0.25 * life;
+        vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((30.0 * (1.0 - life * 0.55)) / max(1.0, -mvPos.z), 2.5, 11.0);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vLife;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        float glow = smoothstep(0.5, 0.05, d);
+        glow *= glow;
+        float fade = smoothstep(0.0, 0.12, vLife) * (1.0 - smoothstep(0.65, 1.0, vLife));
+        vec3 col = mix(vec3(1.0, 0.94, 0.58), vec3(1.0, 0.34, 0.04), vLife);
+        gl_FragColor = vec4(col * 1.5, glow * fade * 0.95);
+      }
+    `,
+  });
+  const forgeSparks = new THREE.Points(sparkGeo, forgeSparkMat);
+  forgeGroup.add(forgeSparks);
+
+  // Warm golden-orange blacksmith workshop key light illuminating the anvil, rafters & stonework
+  const forgeLight = new THREE.PointLight(0xff7420, 9.6, 28, 1.45);
+  forgeLight.position.set(0.0, floorY + 2.55, -0.35);
   forgeGroup.add(forgeLight);
 
   disposables.push(
+    forgeBasaltMat,
+    forgeSlateRoofMat,
+    forgeOakMat,
     adamantineSteelMat,
-    fBaseGeo,
-    fInnerGeo,
-    fCurbGeo,
-    fBridgeGeo,
+    forgeLeatherMat,
+    coalDarkMat,
+    glowingCoalMat,
+    fFoundationGeo,
+    fFloorGeo,
+    step1Geo,
+    step2Geo,
+    troughRimGeo,
+    troughCapGeo,
     lavaGeo,
     lavaMat,
+    grateBarGeo,
+    hearthBaseGeo,
+    hearthLedgeGeo,
+    hearthBackGeo,
+    hearthPierGeo,
+    hearthLintelGeo,
+    hearthArchGeo,
+    hoodGeo,
+    chimneyGeo,
+    chimCapGeo,
+    chimBandGeo,
+    coalBedGeo,
+    coalChunkGeo,
+    bLegGeo,
+    bCrossGeo,
+    bellowsBoardGeo,
+    leverGeo,
+    bellowsLeatherGeo,
+    tuyereGeo,
+    postPlinthGeo,
+    postGeo,
+    braceGeo,
+    frontBeamGeo,
+    sideBeamGeo,
+    roofSlopeGeo,
+    ridgeBeamGeo,
+    kingPostGeo,
+    rafterGeo,
     stumpGeo,
     stumpHoopGeo,
     anvilGeo,
+    hornGeo,
+    hardyGeo,
     headBodyGeo,
     headFaceGeo,
     headPeenGeo,
@@ -1771,14 +2425,34 @@ export function createFantasyLandmarks(
     handleGeo,
     gripWrapGeo,
     pommelCapGeo,
-    ingotGeo,
-    ingotMat,
-    barrelGeo,
+    bladeBlankGeo,
+    bladeTipGeo,
+    hotMetalMat,
+    tongArmGeo,
+    staveGeo,
     barrelHoopGeo,
     quenchWaterGeo,
-    quenchWaterMat
+    quenchWaterMat,
+    rackPostGeo,
+    rackBarGeo,
+    rackFootGeo,
+    swordBladeGeo,
+    swordGuardGeo,
+    swordGripGeo,
+    swordPommelGeo,
+    sledgeHandleGeo,
+    sledgeHeadGeo,
+    bunkerGeo,
+    ingotGeo,
+    fChainGeo,
+    fLantCapGeo,
+    fLantGlassGeo,
+    fLantGlassMat,
+    fLantBotGeo,
+    sparkGeo,
+    forgeSparkMat
   );
-  registerLandmark('skills', forgeGroup, forgePos, 5.4, 5.0, 5.2, 0xff7b24, forgeLight, 8.8);
+  registerLandmark('skills', forgeGroup, forgePos, 7.6, 5.4, 7.4, 0xff7b24, forgeLight, 9.6);
 
   // =========================================================================
   // 04. LE BOSQUET D'ÉMÉRAUDE ('education' / Formation)
@@ -3379,18 +4053,18 @@ export function createFantasyLandmarks(
       lookAt: portalPos.clone().add(new THREE.Vector3(0, 3.4, 0)),
     },
     {
-      // 03: Skills — Forged Low-Angle Framing the Molten Trench & Adamantine Anvil
+      // 03: Skills — Warm Heroic Framing Into the Open Timber-Framed Blacksmith Forge, Stone Hearth, Bellows & Anvil
       chapterId: 'skills',
       progress: JOURNEY_STOPS[3].progress,
-      position: new THREE.Vector3(0.6, 4.8, -40.5),
-      lookAt: forgePos.clone().add(new THREE.Vector3(0, 2.2, 0)),
+      position: new THREE.Vector3(0.2, 4.35, -40.8),
+      lookAt: forgePos.clone().add(new THREE.Vector3(0.0, 2.55, 0.0)),
     },
     {
-      // 04: Education — Majestic Sweeping Vista of the Mythic Yggdrasil World Tree & Sacred Well of Urd
+      // 04: Education — Unobstructed Open-River Vista Framing the Full Yggdrasil World Tree & Sacred Well of Urd
       chapterId: 'education',
       progress: JOURNEY_STOPS[4].progress,
-      position: new THREE.Vector3(-1.8, 5.4, -59.2),
-      lookAt: grovePos.clone().add(new THREE.Vector3(0.2, 5.6, 0)),
+      position: new THREE.Vector3(-2.8, 6.2, -62.0),
+      lookAt: grovePos.clone().add(new THREE.Vector3(0.0, 5.8, 0.0)),
     },
     {
       // 05: Certifications — Elevated Orbital View of the Hovering Astral Prism D20
@@ -3466,8 +4140,16 @@ export function createFantasyLandmarks(
       portalVortexUniforms.uMagic.value = magicIntensity;
       portalRuneRing.rotation.z = t * 0.38;
 
-      // Animate flowing molten lava trench in the Adamantine Forge
+      // Animate living Adamantine Blacksmith Forge: crucible flow, breathing leather bellows, glowing coals, sparks & lantern
       lavaUniforms.uTime.value = t;
+      forgeSparkUniforms.uTime.value = t;
+      const bellowsCycle = 0.5 + 0.5 * Math.sin(t * 1.45);
+      bellowsTopPivot.rotation.z = -0.16 + bellowsCycle * 0.14;
+      bellowsPleats.scale.y = 0.62 + bellowsCycle * 0.42;
+      glowingCoalMat.emissiveIntensity = 2.65 + bellowsCycle * 1.15 + Math.sin(t * 7.2) * 0.25;
+      hotMetalMat.emissiveIntensity = 2.95 + Math.sin(t * 3.1) * 0.45;
+      forgeLanternPivot.rotation.z = Math.sin(t * 1.55) * 0.055;
+      forgeLanternPivot.rotation.x = Math.cos(t * 1.2) * 0.035;
 
       // Animate floating D&D Numbered D20 & 3 counter-rotating gilded armillary rings
       relicGroup.position.y = 4.65 + Math.sin(t * 1.45) * 0.24;
