@@ -7,11 +7,13 @@ import {
   buildMeadowGrassTuftGeometry,
   buildSpruceTreeArchetype,
 } from './realisticTrees';
+import type { WorldCollider } from './worldCollision';
 
 export interface ValleyWorldRig {
   group: THREE.Group;
   riverMesh: THREE.Mesh;
   terrainMesh: THREE.Mesh;
+  colliders: WorldCollider[];
   triggerWaterRipple: (worldPos: THREE.Vector3) => void;
   applyFinish: (finish: FinishConfig) => void;
   update: (params: {
@@ -173,6 +175,7 @@ export function createValleyWorld(
 ): ValleyWorldRig {
   const group = new THREE.Group();
   const disposables: { dispose: () => void }[] = [];
+  const colliders: WorldCollider[] = [];
   const rand = seededRandom(202607);
 
   // =========================================================================
@@ -1060,7 +1063,7 @@ export function createValleyWorld(
       blocked = true;
     }
     // Keep the 35m Lantern Bridge approaches and cinematic camera sightline 100% clear of branches
-    if (Math.abs(z + 128) < 9.5 && Math.abs(x - riverCenterX(-128)) < 21.0) {
+    if (Math.abs(z + 128) < 9.5 && Math.abs(x - riverCenterX(-128)) < 23.5) {
       blocked = true;
     }
     if (z > -126 && z < -102 && Math.abs(x - (riverCenterX(-128) - 8.2)) < 7.5) {
@@ -1082,14 +1085,22 @@ export function createValleyWorld(
     if (y < 0.08 || y > 18) continue;
 
     const isOak = rand() < 0.54;
+    const trScale = 0.8 + rand() * 0.68;
     treeList.push({
       x,
       y,
       z,
-      scale: 0.8 + rand() * 0.68,
+      scale: trScale,
       isOak,
       variant: rand() < 0.5 ? 0 : 1,
       rot: rand() * Math.PI * 2,
+    });
+    // Register solid trunk collider so the player cannot walk through trees
+    colliders.push({
+      type: 'circle',
+      x,
+      z,
+      radius: (isOak ? 0.58 : 0.48) * trScale,
     });
   }
 
@@ -1165,6 +1176,7 @@ export function createValleyWorld(
       }
     }
     if (tooClose) continue;
+    if (Math.abs(z + 128) < 5.5 && Math.abs(x - riverCenterX(-128)) < 22.0) continue;
 
     const y = groundHeightAt(x, z);
     if (y < 0.05 || y > 11) continue;
@@ -1378,16 +1390,30 @@ export function createValleyWorld(
     const side = i % 2 === 0 ? -1 : 1;
     const x = rx + side * (rw * (0.94 + rand() * 0.42));
 
-    // Keep River Camp foreground sightline & tent clearing unobstructed by giant boulders
+    // Keep River Camp foreground sightline & Lantern Bridge approaches/roadway 100% clear of giant boulders
     if (z > -10 && z < 4 && x < 2.5 && x > -12.5) continue;
+    if (Math.abs(z + 128) < 7.2 && Math.abs(x - riverCenterX(-128)) < 23.0) continue;
 
     const y = groundHeightAt(x, z);
     const sc = 0.55 + rand() * 1.35;
+    const sx = sc * (0.9 + rand() * 0.5);
+    const sy = sc * (0.7 + rand() * 0.4);
+    const sz = sc * (0.9 + rand() * 0.5);
     dummy.position.set(x, y - sc * 0.24, z);
     dummy.rotation.set(rand() * 0.5, rand() * Math.PI * 2, rand() * 0.5);
-    dummy.scale.set(sc * (0.9 + rand() * 0.5), sc * (0.7 + rand() * 0.4), sc * (0.9 + rand() * 0.5));
+    dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
     boulderMesh.setMatrixAt(boulderIdx, dummy.matrix);
+    // Register height-aware solid boulder collider (allows jumping over low rocks cleanly)
+    if (sy > 0.42) {
+      colliders.push({
+        type: 'circle',
+        x,
+        z,
+        radius: Math.max(sx, sz) * 0.88,
+        maxY: y + sy * 0.65,
+      });
+    }
     boulderIdx++;
   }
   boulderMesh.count = boulderIdx;
@@ -1532,8 +1558,8 @@ export function createValleyWorld(
   const fnPos = fernFrondGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < fnPos.count; i++) {
     const fx = fnPos.getX(i);
-    const fy = fnPos.getY(i);
-    const t = fy / 1.32;
+    const fy = Math.max(0, fnPos.getY(i));
+    const t = THREE.MathUtils.clamp(fy / 1.32, 0, 1);
     // Graceful outward parabolic arch + subtle V-trough cross-section for true 3D volume
     const archZ = Math.pow(t, 1.55) * 0.78;
     const droopY = fy - Math.pow(t, 2.35) * 0.34;
@@ -2084,6 +2110,7 @@ export function createValleyWorld(
     group,
     riverMesh,
     terrainMesh,
+    colliders,
 
     triggerWaterRipple(worldPos: THREE.Vector3) {
       riverUniforms.uRipplePos.value.copy(worldPos);

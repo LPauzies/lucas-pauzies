@@ -31,7 +31,7 @@ const {
   nodes,
   experiences,
   education,
-  certifications,
+  projects,
   skillGroups,
   languages,
   hobbies,
@@ -136,7 +136,31 @@ const filteredSkillGroups = computed(() => {
                 </div>
               </div>
 
-              <div class="grid grid-cols-3 gap-4 pt-5 border-t border-[#C8A464]/18">
+              <!-- Core ClickHouse & Dagster Expertise inside Profile -->
+              <div class="pt-4 border-t border-[#C8A464]/18 space-y-3">
+                <h3 class="font-display text-xs font-semibold uppercase tracking-wider text-[#D6AE66]">
+                  {{ profile.expertiseTitle }}
+                </h3>
+                <div class="space-y-2.5">
+                  <div
+                    v-for="item in profile.expertise"
+                    :key="item.title"
+                    class="border-l border-[#C8A464]/35 pl-3 space-y-0.5"
+                  >
+                    <div class="text-sm font-medium text-[#F7F1E5]">
+                      {{ item.title }}
+                    </div>
+                    <p class="text-xs text-[#DFD5C6] leading-relaxed">
+                      {{ item.description }}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                class="grid gap-4 pt-5 border-t border-[#C8A464]/18"
+                :class="profile.metrics.length === 2 ? 'grid-cols-2' : 'grid-cols-3'"
+              >
                 <div
                   v-for="metric in profile.metrics"
                   :key="metric.label"
@@ -258,31 +282,20 @@ const filteredSkillGroups = computed(() => {
                     </p>
                   </div>
 
-                  <div class="space-y-3">
-                    <div
+                  <ul class="space-y-3">
+                    <li
                       v-for="skill in group.items"
                       :key="skill.name"
-                      class="space-y-1.5"
+                      class="border-l border-[#C8A464]/28 pl-3 space-y-0.5"
                     >
-                      <div class="flex items-baseline justify-between gap-3">
-                        <span class="text-sm font-medium text-[#F5EFE4]">{{
-                          skill.name
-                        }}</span>
-                        <span class="font-mono-tabular text-xs text-[#D6AE66]"
-                          >{{ skill.level }}%</span
-                        >
+                      <div class="text-sm font-medium text-[#F5EFE4]">
+                        {{ skill.name }}
                       </div>
-                      <div
-                        class="h-1.5 w-full rounded-full bg-[#C8A464]/16 overflow-hidden"
-                      >
-                        <div
-                          class="h-full rounded-full bg-[#D6AE66] transition-all duration-300"
-                          :style="{ width: `${skill.level}%` }"
-                        />
-                      </div>
-                      <p class="text-xs text-[#A59887]">{{ skill.context }}</p>
-                    </div>
-                  </div>
+                      <p class="text-xs text-[#A59887] leading-relaxed">
+                        {{ skill.context }}
+                      </p>
+                    </li>
+                  </ul>
                 </section>
               </div>
             </template>
@@ -315,29 +328,37 @@ const filteredSkillGroups = computed(() => {
               </div>
             </template>
 
-            <!-- 05. CERTIFICATIONS -->
-            <template v-else-if="activeNode.id === 'certifications'">
+            <!-- 05. PROJECTS -->
+            <template v-else-if="activeNode.id === 'projects'">
               <div class="divide-y divide-[#C8A464]/16">
                 <article
-                  v-for="cert in certifications"
-                  :key="cert.id"
-                  class="py-4 first:pt-0 last:pb-0 space-y-1.5"
+                  v-for="project in projects"
+                  :key="project.id"
+                  class="py-5 first:pt-0 last:pb-0 space-y-2.5"
                 >
-                  <div class="text-xs text-[#B5A998]">
-                    <span class="font-mono-tabular text-[#D6AE66]">{{
-                      cert.year
-                    }}</span>
-                    <span aria-hidden="true" class="mx-1.5 text-[#7A6B58]">·</span>
-                    <span>{{ cert.issuer }}</span>
-                    <span aria-hidden="true" class="mx-1.5 text-[#7A6B58]">·</span>
-                    <span>{{ cert.domain }}</span>
-                  </div>
-                  <h3 class="font-display text-sm font-semibold text-[#F7F1E5]">
-                    {{ cert.title }}
+                  <p class="text-xs text-[#D6AE66]">{{ project.category }}</p>
+                  <h3 class="font-display text-base font-semibold text-[#F7F1E5]">
+                    {{ project.title }}
                   </h3>
-                  <p class="text-xs text-[#DFD5C6] leading-relaxed">
-                    {{ cert.credentialNote }}
+                  <p class="text-sm text-[#DFD5C6] leading-relaxed">
+                    {{ project.description }}
                   </p>
+                  <p class="text-xs text-[#A59887]">
+                    {{ project.stack.join(' · ') }}
+                  </p>
+                  <div class="pt-1.5 flex flex-wrap items-center gap-2">
+                    <a
+                      v-for="link in project.links"
+                      :key="link.url"
+                      :href="link.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E8DFD1] hover:text-[#F5EFE4] bg-[#C8A464]/8 hover:bg-[#C8A464]/16 border border-[#C8A464]/30 hover:border-[#D6AE66]/65 rounded-md transition-colors whitespace-nowrap"
+                    >
+                      <span>{{ link.label }}</span>
+                      <ExternalLink class="w-3 h-3 text-[#D6AE66]" />
+                    </a>
+                  </div>
                 </article>
               </div>
             </template>

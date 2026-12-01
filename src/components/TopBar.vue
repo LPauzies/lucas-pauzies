@@ -24,6 +24,7 @@ const TOP_NAV_IDS: NodeChapterId[] = [
   'experiences',
   'skills',
   'education',
+  'projects',
   'hobbies',
 ];
 
@@ -48,10 +49,10 @@ const navItems = computed(() =>
       {{ profile.name }}
     </a>
 
-    <!-- Zone 2: 5 Clean Single-Line Navigation Links -->
+    <!-- Zone 2: 6 Clean Single-Line Navigation Links -->
     <nav
       :aria-label="ui.topBar.navAria"
-      class="hidden md:flex items-center gap-7"
+      class="hidden md:flex items-center gap-6"
     >
       <button
         v-for="item in navItems"

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Footprints,
   Layers,
   Volume2,
   VolumeX,
@@ -23,6 +24,7 @@ const props = defineProps<{
   cameraPreset: CameraPresetId;
   audioEnabled: boolean;
   hudHidden: boolean;
+  exploreMode: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -32,6 +34,7 @@ const emit = defineEmits<{
   (e: 'select-camera', id: CameraPresetId): void;
   (e: 'toggle-audio'): void;
   (e: 'toggle-hud'): void;
+  (e: 'toggle-explore'): void;
 }>();
 
 const { ui } = useI18n();
@@ -202,22 +205,39 @@ function isPassed(stopProgress: number): boolean {
           </button>
         </div>
 
-        <!-- Audio Toggle -->
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
-          :class="
-            audioEnabled
-              ? 'bg-[#D6AE66]/18 border-[#D6AE66]/55 text-[#F2D59B]'
-              : 'bg-transparent border-[#C8A464]/25 text-[#B5A998] hover:text-[#F5EFE4] hover:border-[#C8A464]/45'
-          "
-          :aria-pressed="audioEnabled"
-          @click="emit('toggle-audio')"
-        >
-          <Volume2 v-if="audioEnabled" class="w-3.5 h-3.5" />
-          <VolumeX v-else class="w-3.5 h-3.5" />
-          <span>{{ audioEnabled ? ui.dock.audioActive : ui.dock.audioInactive }}</span>
-        </button>
+        <!-- Free-Roam Explore + Audio Actions -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
+            :class="
+              exploreMode
+                ? 'bg-[#D6AE66]/22 border-[#D6AE66]/65 text-[#F2D59B]'
+                : 'bg-transparent border-[#C8A464]/28 text-[#DFD5C6] hover:text-[#F5EFE4] hover:border-[#D6AE66]/55'
+            "
+            :aria-pressed="exploreMode"
+            @click="emit('toggle-explore')"
+          >
+            <Footprints class="w-3.5 h-3.5 text-[#D6AE66]" />
+            <span>{{ ui.dock.exploreLabel }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6AE66]"
+            :class="
+              audioEnabled
+                ? 'bg-[#D6AE66]/18 border-[#D6AE66]/55 text-[#F2D59B]'
+                : 'bg-transparent border-[#C8A464]/25 text-[#B5A998] hover:text-[#F5EFE4] hover:border-[#C8A464]/45'
+            "
+            :aria-pressed="audioEnabled"
+            @click="emit('toggle-audio')"
+          >
+            <Volume2 v-if="audioEnabled" class="w-3.5 h-3.5" />
+            <VolumeX v-else class="w-3.5 h-3.5" />
+            <span>{{ audioEnabled ? ui.dock.audioActive : ui.dock.audioInactive }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

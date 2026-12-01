@@ -8,6 +8,15 @@ import {
 import type { FantasyPbrLibrary } from './pbrAssets';
 import { groundHeightAt, riverCenterX } from './valleyWorld';
 import { buildYggdrasilWorldTreeGeometry } from './realisticTrees';
+import {
+  BRIDGE_HALF_SPAN,
+  BRIDGE_WIDTH,
+  BRIDGE_Z,
+  bridgeDeckYAt,
+  createLocalCircleCollider,
+  createLocalObbCollider,
+  type WorldCollider,
+} from './worldCollision';
 
 export interface CameraKeyframe {
   chapterId: ChapterId;
@@ -33,6 +42,7 @@ export interface FantasyLandmarksRig {
   group: THREE.Group;
   landmarks: LandmarkRecord[];
   hitProxies: THREE.Object3D[];
+  colliders: WorldCollider[];
   cameraKeyframes: CameraKeyframe[];
   applyFinish: (finish: FinishConfig) => void;
   triggerPulse: () => void;
@@ -2696,7 +2706,7 @@ export function createFantasyLandmarks(
 
       if (taperTop) {
         // Organic tapered standing menhir contour: grounded wide base -> slender sculpted crest
-        const y01 = (y + 1.0) * 0.5;
+        const y01 = THREE.MathUtils.clamp((y + 1.0) * 0.5, 0, 1);
         const taper = THREE.MathUtils.lerp(1.18, 0.34, Math.pow(y01, 1.35));
         const gentleBendX = Math.sin(y01 * Math.PI * 0.85) * 0.14 * Math.cos(seed);
         const gentleBendZ = Math.sin(y01 * Math.PI * 0.75) * 0.10 * Math.sin(seed);
@@ -3069,7 +3079,7 @@ export function createFantasyLandmarks(
   prismGroup.add(prismLight);
 
   disposables.push(pedGeo, pedGoldGeo, d20Geo, d20Mat, d20EdgesGeo, d20EdgesMat, ring1Geo, ring2Geo, ring3Geo, colGeo, capGeo);
-  registerLandmark('certifications', prismGroup, prismPos, 8.0, 4.8, 7.6, 0xffd470, prismLight, 8.0);
+  registerLandmark('projects', prismGroup, prismPos, 8.0, 4.8, 7.6, 0xffd470, prismLight, 8.0);
 
   // =========================================================================
   // 06. LE PONT AUX LANTERNES ('languages' / Langues)
@@ -3077,18 +3087,14 @@ export function createFantasyLandmarks(
   //     Bank-to-Bank Across the River with Cutwater Piers, Carved Arch Voussoirs,
   //     Coped Stone Parapets & Ornate Wrought-Iron Hanging Lanterns!
   // =========================================================================
-  const bridgeZ = -128;
+  const bridgeZ = BRIDGE_Z;
   const bridgeX = riverCenterX(bridgeZ);
   const bridgePos = new THREE.Vector3(bridgeX, 0.0, bridgeZ);
   const bridgeGroup = new THREE.Group();
 
-  const bridgeHalfSpan = 17.5; // 35m total span — buries cleanly deep into BOTH mossy riverbanks!
-  const bridgeWidth = 4.6;
-  const deckYAt = (x: number): number => {
-    const nx = THREE.MathUtils.clamp(x / bridgeHalfSpan, -1, 1);
-    // Graceful classical European stone bridge humpback arch profile
-    return 1.38 + 2.52 * (1 - nx * nx * 0.92);
-  };
+  const bridgeHalfSpan = BRIDGE_HALF_SPAN; // 35m total span — merges flush into BOTH mossy riverbanks!
+  const bridgeWidth = BRIDGE_WIDTH;
+  const deckYAt = (x: number): number => bridgeDeckYAt(x);
 
   // 1. Main Arched Cut-Stone Bridge Masonry Body with 3 Graceful Semicircular Arches
   const bShape = new THREE.Shape();
@@ -4067,8 +4073,8 @@ export function createFantasyLandmarks(
       lookAt: grovePos.clone().add(new THREE.Vector3(0.0, 5.8, 0.0)),
     },
     {
-      // 05: Certifications — Elevated Orbital View of the Hovering Astral Prism D20
-      chapterId: 'certifications',
+      // 05: Projects — Elevated Orbital View of the Hovering Astral Prism D20
+      chapterId: 'projects',
       progress: JOURNEY_STOPS[5].progress,
       position: new THREE.Vector3(1.8, 5.8, -89.5),
       lookAt: prismPos.clone().add(new THREE.Vector3(0, 4.5, 0)),
@@ -4089,12 +4095,93 @@ export function createFantasyLandmarks(
     },
   ];
 
+  // =========================================================================
+  // PHYSICAL SOLID COLLIDERS FOR ALL 7 HERO LANDMARKS (ZERO CLIPPING)
+  // =========================================================================
+  const colliders: WorldCollider[] = [];
+
+  // 01. River Camp: Commander's Pavilion tent footprint, stone campfire ring & greatsword boulder
+  colliders.push(
+    createLocalCircleCollider(campPos.x, campPos.z, 0, -1.55, -1.15, 2.55), // Pavilion tent
+    createLocalCircleCollider(campPos.x, campPos.z, 0, 1.45, 0.95, 1.15),   // Campfire + tripod cauldron
+    createLocalCircleCollider(campPos.x, campPos.z, 0, 2.55, -1.25, 0.95)   // Greatsword boulder & supply crates
+  );
+
+  // 02. Ancient Rune Portal: Twin carved stone archway monolith piers (walkable center gap!)
+  colliders.push(
+    createLocalCircleCollider(portalPos.x, portalPos.z, -0.62, -2.55, 0, 1.2),
+    createLocalCircleCollider(portalPos.x, portalPos.z, -0.62, 2.55, 0, 1.2),
+    createLocalCircleCollider(portalPos.x, portalPos.z, -0.62, -4.4, 1.3, 0.72),
+    createLocalCircleCollider(portalPos.x, portalPos.z, -0.62, 4.4, 1.3, 0.72)
+  );
+
+  // 03. Adamantine Blacksmith Forge: Stone hearth furnace, bellows, anvil stump, barrel, coal & corner posts
+  colliders.push(
+    createLocalObbCollider(forgePos.x, forgePos.z, 0.78, 0, -2.25, 1.85, 1.15),   // Stone hearth & chimney
+    createLocalCircleCollider(forgePos.x, forgePos.z, 0.78, -2.38, -1.9, 1.05),   // Bellows frame
+    createLocalCircleCollider(forgePos.x, forgePos.z, 0.78, 0.22, 0.42, 0.85),    // Anvil & oak stump
+    createLocalCircleCollider(forgePos.x, forgePos.z, 0.78, 2.25, -0.55, 0.65),   // Quenching barrel
+    createLocalObbCollider(forgePos.x, forgePos.z, 0.78, 2.55, -2.15, 0.85, 0.75),// Coal bunker
+    createLocalObbCollider(forgePos.x, forgePos.z, 0.78, -3.1, 0.65, 0.55, 1.15), // Weapon rack
+    createLocalCircleCollider(forgePos.x, forgePos.z, 0.78, -3.6, -2.8, 0.36),    // Timber corner posts
+    createLocalCircleCollider(forgePos.x, forgePos.z, 0.78, 3.6, -2.8, 0.36),
+    createLocalCircleCollider(forgePos.x, forgePos.z, 0.78, -3.6, 2.5, 0.36),
+    createLocalCircleCollider(forgePos.x, forgePos.z, 0.78, 3.6, 2.5, 0.36)
+  );
+
+  // 04. Emerald Grove (Yggdrasil): Massive braided World Tree trunk, Well of Urd & 5 standing menhirs
+  colliders.push(
+    { type: 'circle', x: grovePos.x, z: grovePos.z, radius: 1.95 }, // Yggdrasil braided trunk
+    { type: 'circle', x: grovePos.x - 3.3, z: grovePos.z + 3.2, radius: 1.75 } // Sacred Well of Urd
+  );
+  for (let s = 0; s < 5; s++) {
+    const a = (s / 5) * Math.PI * 2 + 0.38;
+    const dist = 5.5 + (s % 2) * 0.9;
+    colliders.push({
+      type: 'circle',
+      x: grovePos.x + Math.cos(a) * dist,
+      z: grovePos.z + Math.sin(a) * dist,
+      radius: 0.68,
+    });
+  }
+
+  // 05. Astral Prism D20 Sanctuary: Central carved pedestal & 4 flanking stone columns
+  colliders.push({ type: 'circle', x: prismPos.x, z: prismPos.z, radius: 1.65 });
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI * 0.72 + (i / 3) * Math.PI * 0.85;
+    colliders.push({
+      type: 'circle',
+      x: prismPos.x + Math.cos(a) * 4.5,
+      z: prismPos.z + Math.sin(a) * 4.5,
+      radius: 0.64,
+    });
+  }
+
+  // 06. Lantern Bridge: Solid North & South stone parapets keeping walkers safely on the wide arched deck
+  colliders.push(
+    { type: 'obb', cx: bridgePos.x, cz: bridgePos.z - (bridgeWidth * 0.5 - 0.16), hx: bridgeHalfSpan - 0.15, hz: 0.22, rotY: 0 },
+    { type: 'obb', cx: bridgePos.x, cz: bridgePos.z + (bridgeWidth * 0.5 - 0.16), hx: bridgeHalfSpan - 0.15, hz: 0.22, rotY: 0 }
+  );
+
+  // 07. High Citadel Belvedere: Cathedral nave + twin bell towers + terrace parapets + stair cheek walls
+  // (Leaving the 7-step Grand Entrance Staircase and elevated flagstone terrace 100% walkable!)
+  colliders.push(
+    createLocalObbCollider(citPos.x, citPos.z, -0.48, 0, -4.5, 9.6, 5.2),      // Cathedral nave & twin towers
+    createLocalObbCollider(citPos.x, citPos.z, -0.48, -7.1, 7.75, 3.3, 0.42),  // Front-left parapet
+    createLocalObbCollider(citPos.x, citPos.z, -0.48, 7.1, 7.75, 3.3, 0.42),   // Front-right parapet
+    createLocalObbCollider(citPos.x, citPos.z, -0.48, -10.15, -0.4, 0.42, 8.5),// West side parapet
+    createLocalObbCollider(citPos.x, citPos.z, -0.48, 10.15, -0.4, 0.42, 8.5), // East side parapet
+    createLocalObbCollider(citPos.x, citPos.z, -0.48, -4.55, 10.2, 0.45, 2.3), // Left staircase cheek wall
+    createLocalObbCollider(citPos.x, citPos.z, -0.48, 4.55, 10.2, 0.45, 2.3)   // Right staircase cheek wall
+  );
+
   let pulseEnergy = 0;
 
   return {
     group,
     landmarks,
     hitProxies,
+    colliders,
     cameraKeyframes,
 
     applyFinish(finish: FinishConfig) {

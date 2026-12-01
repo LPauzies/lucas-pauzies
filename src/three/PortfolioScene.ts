@@ -17,6 +17,11 @@ import {
   createFantasyLandmarks,
   type FantasyLandmarksRig,
 } from './fantasyLandmarks';
+import {
+  findSafeExploreSpawn,
+  resolveWalkMovement,
+  type WorldCollider,
+} from './worldCollision';
 
 export interface ProjectedNodeLabel {
   id: NodeChapterId;
@@ -64,6 +69,13 @@ const _orbitOffset = new THREE.Vector3();
 const _spherical = new THREE.Spherical();
 const _projVec = new THREE.Vector3();
 const _rayNdc = new THREE.Vector2();
+const _lookDir = new THREE.Vector3();
+const _exploreForward = new THREE.Vector3();
+
+const PLAYER_RADIUS = 0.56;
+const PLAYER_EYE_HEIGHT = 1.68;
+const JUMP_VELOCITY = 6.8;
+const GRAVITY = 19.5;
 
 export class PortfolioScene {
   private container: HTMLElement;
@@ -80,6 +92,7 @@ export class PortfolioScene {
   private pbrLibrary: FantasyPbrLibrary;
   private valleyWorld: ValleyWorldRig;
   private landmarksRig: FantasyLandmarksRig;
+  private allColliders: WorldCollider[] = [];
 
   private posCurve: THREE.CatmullRomCurve3;
   private lookCurve: THREE.CatmullRomCurve3;
@@ -126,6 +139,25 @@ export class PortfolioScene {
   private pointerDownPos = { x: 0, y: 0 };
   private lastLabelPushTime = 0;
   private lastRaycastTime = 0;
+
+  // First-person 3D Free-Roam Exploration state
+  private exploreMode = false;
+  private explorePos = new THREE.Vector3(0, 1.5, 4);
+  private exploreFeetY = 1.5;
+  private exploreVelY = 0;
+  private isGrounded = true;
+  private coyoteTimer = 0;
+  private jumpBufferTimer = 0;
+  private landingDip = 0;
+  private exploreEyeY = 2.8;
+  private exploreYawTarget = 0;
+  private explorePitchTarget = 0;
+  private exploreYawCurrent = 0;
+  private explorePitchCurrent = 0;
+  private exploreVelX = 0;
+  private exploreVelZ = 0;
+  private walkBobPhase = 0;
+  private pressedKeys = new Set<string>();
 
   constructor(
     container: HTMLElement,
@@ -226,6 +258,10 @@ export class PortfolioScene {
     );
     this.valleyWorld = createValleyWorld(this.pbrLibrary, initialFinish);
     this.landmarksRig = createFantasyLandmarks(this.pbrLibrary, initialFinish);
+    this.allColliders = [
+      ...this.valleyWorld.colliders,
+      ...this.landmarksRig.colliders,
+    ];
     this.scene.add(this.valleyWorld.group);
     this.scene.add(this.landmarksRig.group);
 
@@ -262,6 +298,9 @@ export class PortfolioScene {
 
   private bindEvents(): void {
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleExploreKeyDown);
+    window.addEventListener('keyup', this.handleExploreKeyUp);
+    window.addEventListener('blur', this.handleWindowBlur);
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.handlePointerMove);
     el.addEventListener('pointerleave', this.handlePointerLeave);
@@ -274,6 +313,45 @@ export class PortfolioScene {
       false
     );
   }
+
+  private handleExploreKeyDown = (event: KeyboardEvent): void => {
+    if (!this.exploreMode) return;
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (event.code === 'Space') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.jumpBufferTimer = 0.13;
+      }
+      return;
+    }
+    if (
+      event.code === 'KeyW' ||
+      event.code === 'KeyA' ||
+      event.code === 'KeyS' ||
+      event.code === 'KeyD' ||
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown' ||
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'ShiftLeft' ||
+      event.code === 'ShiftRight'
+    ) {
+      this.pressedKeys.add(event.code);
+      if (event.code.startsWith('Arrow')) {
+        event.preventDefault();
+      }
+    }
+  };
+
+  private handleExploreKeyUp = (event: KeyboardEvent): void => {
+    this.pressedKeys.delete(event.code);
+  };
+
+  private handleWindowBlur = (): void => {
+    this.pressedKeys.clear();
+    this.isDragging = false;
+  };
 
   private handleContextLost = (event: Event): void => {
     event.preventDefault();
@@ -328,17 +406,27 @@ export class PortfolioScene {
     if (this.isDragging) {
       const dx = (event.clientX - this.dragStartX) / Math.max(1, rect.width);
       const dy = (event.clientY - this.dragStartY) / Math.max(1, rect.height);
-      // True 3D spherical camera orbit around the current landmark!
-      this.orbitYawTarget = THREE.MathUtils.clamp(
-        this.dragStartYaw - dx * 2.2,
-        -1.05,
-        1.05
-      );
-      this.orbitPitchTarget = THREE.MathUtils.clamp(
-        this.dragStartPitch + dy * 0.95,
-        -0.28,
-        0.48
-      );
+      if (this.exploreMode) {
+        // Smooth 360° first-person free-roam look
+        this.exploreYawTarget = this.dragStartYaw - dx * 3.1;
+        this.explorePitchTarget = THREE.MathUtils.clamp(
+          this.dragStartPitch - dy * 2.1,
+          -1.08,
+          1.08
+        );
+      } else {
+        // True 3D spherical camera orbit around the current landmark!
+        this.orbitYawTarget = THREE.MathUtils.clamp(
+          this.dragStartYaw - dx * 2.2,
+          -1.05,
+          1.05
+        );
+        this.orbitPitchTarget = THREE.MathUtils.clamp(
+          this.dragStartPitch + dy * 0.95,
+          -0.28,
+          0.48
+        );
+      }
       this.callbacks.onUserInteract();
       return;
     }
@@ -361,8 +449,8 @@ export class PortfolioScene {
     this.isDragging = true;
     this.dragStartX = event.clientX;
     this.dragStartY = event.clientY;
-    this.dragStartYaw = this.orbitYawTarget;
-    this.dragStartPitch = this.orbitPitchTarget;
+    this.dragStartYaw = this.exploreMode ? this.exploreYawTarget : this.orbitYawTarget;
+    this.dragStartPitch = this.exploreMode ? this.explorePitchTarget : this.orbitPitchTarget;
     this.renderer.domElement.style.cursor = 'grabbing';
   };
 
@@ -432,6 +520,59 @@ export class PortfolioScene {
     this.landmarksRig.triggerPulse();
   }
 
+  public setExploreMode(enabled: boolean): void {
+    if (this.exploreMode === enabled) return;
+    this.exploreMode = enabled;
+    this.pressedKeys.clear();
+    this.isDragging = false;
+    this.exploreVelX = 0;
+    this.exploreVelZ = 0;
+    this.exploreVelY = 0;
+    this.isGrounded = true;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.landingDip = 0;
+
+    if (enabled) {
+      // Release focus from any HUD button so Space jumps instead of re-clicking a button
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.tagName !== 'INPUT' &&
+        document.activeElement.tagName !== 'TEXTAREA'
+      ) {
+        document.activeElement.blur();
+      }
+      this.camera.getWorldDirection(_lookDir);
+      const yaw = Math.atan2(-_lookDir.x, -_lookDir.z);
+      const pitch = THREE.MathUtils.clamp(
+        Math.asin(THREE.MathUtils.clamp(_lookDir.y, -0.95, 0.95)) * 0.65,
+        -0.55,
+        0.55
+      );
+      const spawn = findSafeExploreSpawn(
+        this.camera.position.x,
+        this.camera.position.z,
+        this.camera.position.x + _lookDir.x * 8,
+        PLAYER_RADIUS,
+        this.allColliders
+      );
+      this.explorePos.set(spawn.x, spawn.y, spawn.z);
+      this.exploreFeetY = spawn.y;
+      this.exploreEyeY = spawn.y + PLAYER_EYE_HEIGHT;
+      this.exploreYawTarget = yaw;
+      this.exploreYawCurrent = yaw;
+      this.explorePitchTarget = pitch;
+      this.explorePitchCurrent = pitch;
+      this.camera.rotation.order = 'YXZ';
+      this.landmarksRig.triggerPulse();
+    } else {
+      this.orbitYawTarget = 0;
+      this.orbitPitchTarget = 0;
+      this.orbitYawCurrent = 0;
+      this.orbitPitchCurrent = 0;
+    }
+  }
+
   public focusCameraPreset(presetId: CameraPresetId): void {
     if (presetId === 'camp') {
       this.scrollTarget = JOURNEY_STOPS[0].progress;
@@ -440,7 +581,7 @@ export class PortfolioScene {
       this.scrollTarget = JOURNEY_STOPS[4].progress;
       this.orbitRadiusBiasTarget = 3.5;
     } else {
-      this.scrollTarget = JOURNEY_STOPS[7].progress;
+      this.scrollTarget = JOURNEY_STOPS[JOURNEY_STOPS.length - 1].progress;
       this.orbitRadiusBiasTarget = -1.5;
     }
     this.orbitYawTarget = 0;
@@ -521,70 +662,211 @@ export class PortfolioScene {
       const delta = Math.min(rawDelta, 0.1);
       const elapsed = this.clock.getElapsedTime();
 
-      const prevScroll = this.scrollCurrent;
-      this.scrollCurrent = THREE.MathUtils.damp(
-        this.scrollCurrent,
-        this.scrollTarget,
-        this.reducedMotion ? 16 : 4.2,
-        delta
-      );
+      if (this.exploreMode) {
+        // First-Person Free-Roam Walking with ZQSD / WASD / Arrows + Solid World Collision
+        this.exploreYawCurrent = THREE.MathUtils.damp(
+          this.exploreYawCurrent,
+          this.exploreYawTarget,
+          12.0,
+          delta
+        );
+        this.explorePitchCurrent = THREE.MathUtils.damp(
+          this.explorePitchCurrent,
+          this.explorePitchTarget,
+          12.0,
+          delta
+        );
 
-      this.orbitRadiusBiasCurrent = THREE.MathUtils.damp(
-        this.orbitRadiusBiasCurrent,
-        this.orbitRadiusBiasTarget,
-        4.0,
-        delta
-      );
+        const moveForward =
+          (this.pressedKeys.has('KeyW') || this.pressedKeys.has('ArrowUp') ? 1 : 0) -
+          (this.pressedKeys.has('KeyS') || this.pressedKeys.has('ArrowDown') ? 1 : 0);
+        const moveStrafe =
+          (this.pressedKeys.has('KeyD') || this.pressedKeys.has('ArrowRight') ? 1 : 0) -
+          (this.pressedKeys.has('KeyA') || this.pressedKeys.has('ArrowLeft') ? 1 : 0);
 
-      // Slowly relax manual 3D orbit back toward scenic composition only slightly when idle
-      if (!this.isDragging) {
-        this.orbitYawTarget = THREE.MathUtils.damp(this.orbitYawTarget, 0, 0.35, delta);
-        this.orbitPitchTarget = THREE.MathUtils.damp(this.orbitPitchTarget, 0, 0.35, delta);
+        const sprinting =
+          this.pressedKeys.has('ShiftLeft') || this.pressedKeys.has('ShiftRight');
+        const speed = sprinting ? 9.6 : 5.4;
+
+        let wishX = 0;
+        let wishZ = 0;
+        if (moveForward !== 0 || moveStrafe !== 0) {
+          const fwdX = -Math.sin(this.exploreYawCurrent);
+          const fwdZ = -Math.cos(this.exploreYawCurrent);
+          const rightX = Math.cos(this.exploreYawCurrent);
+          const rightZ = -Math.sin(this.exploreYawCurrent);
+
+          wishX = fwdX * moveForward + rightX * moveStrafe;
+          wishZ = fwdZ * moveForward + rightZ * moveStrafe;
+          const len = Math.hypot(wishX, wishZ) || 1;
+          wishX = (wishX / len) * speed;
+          wishZ = (wishZ / len) * speed;
+        }
+
+        const accel = this.isGrounded
+          ? moveForward !== 0 || moveStrafe !== 0
+            ? 11.0
+            : 13.0
+          : moveForward !== 0 || moveStrafe !== 0
+            ? 5.8
+            : 2.2;
+        this.exploreVelX = THREE.MathUtils.damp(this.exploreVelX, wishX, accel, delta);
+        this.exploreVelZ = THREE.MathUtils.damp(this.exploreVelZ, wishZ, accel, delta);
+
+        const nextX = this.explorePos.x + this.exploreVelX * delta;
+        const nextZ = this.explorePos.z + this.exploreVelZ * delta;
+        const resolved = resolveWalkMovement(
+          this.explorePos.x,
+          this.explorePos.z,
+          nextX,
+          nextZ,
+          PLAYER_RADIUS,
+          this.allColliders,
+          this.exploreFeetY
+        );
+        const actualMoveSpeed =
+          Math.hypot(resolved.x - this.explorePos.x, resolved.z - this.explorePos.z) /
+          Math.max(0.001, delta);
+
+        // Coyote time & buffered jump trigger (responsive Space jump)
+        if (this.isGrounded) {
+          this.coyoteTimer = 0.12;
+        } else {
+          this.coyoteTimer = Math.max(0, this.coyoteTimer - delta);
+        }
+        if (this.jumpBufferTimer > 0) {
+          this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - delta);
+        }
+        if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
+          this.exploreVelY = JUMP_VELOCITY;
+          this.isGrounded = false;
+          this.coyoteTimer = 0;
+          this.jumpBufferTimer = 0;
+        }
+
+        // Vertical jump & gravity integration with smooth slope / bridge / stair tracking
+        if (!this.isGrounded) {
+          this.exploreVelY -= GRAVITY * delta;
+          this.exploreFeetY += this.exploreVelY * delta;
+          if (this.exploreFeetY <= resolved.y) {
+            const impact = Math.abs(this.exploreVelY);
+            this.exploreFeetY = resolved.y;
+            this.exploreVelY = 0;
+            this.isGrounded = true;
+            if (!this.reducedMotion && impact > 2.4) {
+              this.landingDip = -Math.min(0.15, impact * 0.017);
+            }
+          }
+        } else if (this.exploreFeetY > resolved.y + 0.45) {
+          // Stepped off a raised edge (e.g. Citadel terrace): fall naturally under gravity
+          this.isGrounded = false;
+          this.exploreVelY = 0;
+        } else {
+          this.exploreFeetY = THREE.MathUtils.damp(this.exploreFeetY, resolved.y, 16.0, delta);
+          this.exploreVelY = 0;
+        }
+
+        this.explorePos.set(resolved.x, this.exploreFeetY, resolved.z);
+        this.landingDip = THREE.MathUtils.damp(this.landingDip, 0, 12.0, delta);
+        this.exploreEyeY = this.exploreFeetY + PLAYER_EYE_HEIGHT + this.landingDip;
+
+        let bobOffset = 0;
+        if (!this.reducedMotion && this.isGrounded && actualMoveSpeed > 0.35) {
+          this.walkBobPhase += delta * (sprinting ? 12.5 : 8.8);
+          bobOffset = Math.sin(this.walkBobPhase) * Math.min(0.06, actualMoveSpeed * 0.009);
+        }
+
+        this.camera.position.set(
+          this.explorePos.x,
+          this.exploreEyeY + bobOffset,
+          this.explorePos.z
+        );
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.set(
+          this.explorePitchCurrent,
+          this.exploreYawCurrent,
+          0
+        );
+
+        // Keep shadow frustum smoothly following the walking explorer
+        _exploreForward.set(
+          -Math.sin(this.exploreYawCurrent) * 8,
+          0,
+          -Math.cos(this.exploreYawCurrent) * 8
+        );
+        _camTarget.copy(this.explorePos).add(_exploreForward);
+        this.keyLight.position.set(
+          _camTarget.x - 24,
+          _camTarget.y + 32,
+          _camTarget.z - 18
+        );
+        this.keyLight.target.position.copy(_camTarget);
+      } else {
+        const prevScroll = this.scrollCurrent;
+        this.scrollCurrent = THREE.MathUtils.damp(
+          this.scrollCurrent,
+          this.scrollTarget,
+          this.reducedMotion ? 16 : 4.2,
+          delta
+        );
+
+        this.orbitRadiusBiasCurrent = THREE.MathUtils.damp(
+          this.orbitRadiusBiasCurrent,
+          this.orbitRadiusBiasTarget,
+          4.0,
+          delta
+        );
+
+        // Slowly relax manual 3D orbit back toward scenic composition only slightly when idle
+        if (!this.isDragging) {
+          this.orbitYawTarget = THREE.MathUtils.damp(this.orbitYawTarget, 0, 0.35, delta);
+          this.orbitPitchTarget = THREE.MathUtils.damp(this.orbitPitchTarget, 0, 0.35, delta);
+        }
+        this.orbitYawCurrent = THREE.MathUtils.damp(this.orbitYawCurrent, this.orbitYawTarget, 6.0, delta);
+        this.orbitPitchCurrent = THREE.MathUtils.damp(this.orbitPitchCurrent, this.orbitPitchTarget, 6.0, delta);
+
+        const targetChapter = getChapterAtProgress(this.scrollTarget);
+        this.activeNodeId = targetChapter === 'overview' ? null : targetChapter;
+
+        if (
+          targetChapter !== this.lastReportedChapter ||
+          Math.abs(this.scrollCurrent - prevScroll) > 0.0004
+        ) {
+          this.lastReportedChapter = targetChapter;
+          this.callbacks.onScrollSync(this.scrollCurrent, targetChapter);
+        }
+
+        // Smoothly sample real 3D camera flight spline + apply spherical 3D orbit-drag & gentle hover parallax!
+        const u = THREE.MathUtils.clamp(this.scrollCurrent, 0, 1);
+        this.posCurve.getPoint(u, _camPos);
+        this.lookCurve.getPoint(u, _camTarget);
+
+        _orbitOffset.copy(_camPos).sub(_camTarget);
+        _spherical.setFromVector3(_orbitOffset);
+        _spherical.radius = Math.max(5.5, _spherical.radius + this.orbitRadiusBiasCurrent);
+        _spherical.theta += this.orbitYawCurrent + (this.reducedMotion ? 0 : -this.pointerX * 0.08);
+        _spherical.phi = THREE.MathUtils.clamp(
+          _spherical.phi - this.orbitPitchCurrent + (this.reducedMotion ? 0 : this.pointerY * 0.045),
+          0.48,
+          1.48
+        );
+        _orbitOffset.setFromSpherical(_spherical);
+
+        this.camera.position.copy(_camTarget).add(_orbitOffset);
+        // Gentle living breathing float on camera
+        if (!this.reducedMotion) {
+          this.camera.position.y += Math.sin(elapsed * 0.75) * 0.09;
+        }
+        this.camera.lookAt(_camTarget);
+
+        // Keep directional key light shadow frustum centered around active valley camera
+        this.keyLight.position.set(
+          _camTarget.x - 24,
+          _camTarget.y + 32,
+          _camTarget.z - 18
+        );
+        this.keyLight.target.position.copy(_camTarget);
       }
-      this.orbitYawCurrent = THREE.MathUtils.damp(this.orbitYawCurrent, this.orbitYawTarget, 6.0, delta);
-      this.orbitPitchCurrent = THREE.MathUtils.damp(this.orbitPitchCurrent, this.orbitPitchTarget, 6.0, delta);
-
-      const targetChapter = getChapterAtProgress(this.scrollTarget);
-      this.activeNodeId = targetChapter === 'overview' ? null : targetChapter;
-
-      if (
-        targetChapter !== this.lastReportedChapter ||
-        Math.abs(this.scrollCurrent - prevScroll) > 0.0004
-      ) {
-        this.lastReportedChapter = targetChapter;
-        this.callbacks.onScrollSync(this.scrollCurrent, targetChapter);
-      }
-
-      // Smoothly sample real 3D camera flight spline + apply spherical 3D orbit-drag & gentle hover parallax!
-      const u = THREE.MathUtils.clamp(this.scrollCurrent, 0, 1);
-      this.posCurve.getPoint(u, _camPos);
-      this.lookCurve.getPoint(u, _camTarget);
-
-      _orbitOffset.copy(_camPos).sub(_camTarget);
-      _spherical.setFromVector3(_orbitOffset);
-      _spherical.radius = Math.max(5.5, _spherical.radius + this.orbitRadiusBiasCurrent);
-      _spherical.theta += this.orbitYawCurrent + (this.reducedMotion ? 0 : -this.pointerX * 0.08);
-      _spherical.phi = THREE.MathUtils.clamp(
-        _spherical.phi - this.orbitPitchCurrent + (this.reducedMotion ? 0 : this.pointerY * 0.045),
-        0.48,
-        1.48
-      );
-      _orbitOffset.setFromSpherical(_spherical);
-
-      this.camera.position.copy(_camTarget).add(_orbitOffset);
-      // Gentle living breathing float on camera
-      if (!this.reducedMotion) {
-        this.camera.position.y += Math.sin(elapsed * 0.75) * 0.09;
-      }
-      this.camera.lookAt(_camTarget);
-
-      // Keep directional key light shadow frustum centered around active valley camera
-      this.keyLight.position.set(
-        _camTarget.x - 24,
-        _camTarget.y + 32,
-        _camTarget.z - 18
-      );
-      this.keyLight.target.position.copy(_camTarget);
 
       // Smoothly transition seasonal atmosphere fog & cinematic lighting rig
       const atmLerp = 1 - Math.exp(-3.2 * delta);
@@ -651,6 +933,9 @@ export class PortfolioScene {
     window.clearTimeout(this.frameId);
 
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleExploreKeyDown);
+    window.removeEventListener('keyup', this.handleExploreKeyUp);
+    window.removeEventListener('blur', this.handleWindowBlur);
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this.handlePointerMove);
     el.removeEventListener('pointerleave', this.handlePointerLeave);

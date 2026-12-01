@@ -2,20 +2,24 @@
   "seo": {
     "htmlLang": "fr",
     "locale": "fr_FR",
-    "siteName": "Lucas Pauzies — Portfolio Interactif",
-    "title": "Lucas Pauzies – Technical Lead, Architecture Web & IA",
-    "description": "Découvrez le portfolio interactif de Lucas Pauzies, Technical Lead spécialisé en Vue 3, TypeScript, architecture cloud, CI/CD et intelligence artificielle.",
+    "siteName": "Lucas Pauzies — Portfolio 3D",
+    "title": "Lucas Pauzies – Lead Data Engineer · Expert ClickHouse / Dagster & IA",
+    "description": "Découvrez le portfolio 3D interactif de Lucas Pauzies, Lead Data Engineer et Expert ClickHouse / Dagster chez Paylead, spécialisé en plateformes data, streaming Kafka et IA agentique.",
     "keywords": [
       "Lucas Pauzies",
-      "Technical Lead",
-      "Tech Lead France",
-      "Développeur Vue 3",
-      "TypeScript",
-      "Three.js",
-      "Architecture Web",
-      "Intelligence Artificielle",
-      "DevOps CI/CD",
-      "Toulouse"
+      "Lead Data Engineer",
+      "Expert ClickHouse",
+      "Expert Dagster",
+      "Data Engineer France",
+      "ClickHouse",
+      "Dagster",
+      "Apache Kafka",
+      "AI Engineer",
+      "Python",
+      "Rust",
+      "MLOps",
+      "Paylead",
+      "Pau"
     ]
   },
   "ui": {
@@ -30,10 +34,15 @@
       "breadcrumbAria": "Fil d’Ariane du parcours",
       "breadcrumbRoot": "Parcours",
       "introAria": "Présentation",
-      "yearsExperience": "{years} ans d’expérience",
-      "introHint": "Scrollez pour voyager d’étape en étape, glissez pour explorer la profondeur, ou cliquez sur la scène pour animer la magie.",
-      "startTour": "Visite guidée",
-      "stopTour": "Arrêter la visite",
+      "yearsExperience": "{years}+ ans d’expérience",
+      "introHint": "Scrollez pour voyager d’étape en étape, glissez pour explorer la profondeur, ou appuyez sur E pour marcher librement dans la vallée.",
+      "startExplore": "Explorer librement (E)",
+      "exitExplore": "Quitter (E / Échap)",
+      "exploreBreadcrumb": "Exploration libre",
+      "exploreMove": "ZQSD / Flèches : Marcher",
+      "exploreJump": "Espace : Sauter",
+      "exploreSprint": "Shift : Courir",
+      "exploreLook": "Cliquer-glisser : Regarder",
       "scrollHint": "Molette pour naviguer"
     },
     "dock": {
@@ -47,6 +56,7 @@
       "intensityAria": "Intensité lumineuse et effets de la scène",
       "atmosphereLabel": "Saison",
       "atmosphereAria": "Saison {label}",
+      "exploreLabel": "Explorer (E)",
       "audioActive": "Audio actif",
       "audioInactive": "Audio"
     },
@@ -54,7 +64,7 @@
       "ariaLabel": "Dossier {title}",
       "closeAria": "Fermer le dossier (Échap)",
       "age": "{age} ans",
-      "since": "Depuis {year} ({years} ans d’XP)",
+      "since": "Depuis {year} ({years}+ ans d’XP)",
       "discussProject": "Discuter d’un projet",
       "github": "GitHub",
       "impactPrefix": "Impact :",
@@ -78,7 +88,7 @@
       "emailLabel": "Email",
       "emailPlaceholder": "vous@entreprise.com",
       "messageLabel": "Message",
-      "messagePlaceholder": "Parlez-moi de votre projet, équipe ou besoin d’architecture...",
+      "messagePlaceholder": "Parlez-moi de votre plateforme data, projet IA ou défi d’architecture...",
       "cancel": "Annuler",
       "send": "Envoyer"
     }
@@ -101,223 +111,287 @@
     "me": {
       "shortLabel": "Profil",
       "title": "Identité & Vision",
-      "subtitle": "Technical Lead · Architecture & Ingénierie IA",
+      "subtitle": "Lead Data, Software & AI Engineer · Expert ClickHouse / Dagster",
       "landmarkName": "Campement de la Rivière"
     },
     "experiences": {
       "shortLabel": "Expériences",
       "title": "Parcours Professionnel",
-      "subtitle": "Leadership technique, plateformes critiques et pipelines CI/CD",
+      "subtitle": "Data Platforms, streaming temps réel, systèmes agentiques et enseignement supérieur",
       "landmarkName": "Portail Runique des Anciens"
     },
     "skills": {
       "shortLabel": "Compétences",
-      "title": "Compétences IT & IA",
-      "subtitle": "Écosystème TypeScript, Vue 3, Cloud Native & systèmes intelligents",
+      "title": "Compétences Data, Software & IA",
+      "subtitle": "Expert ClickHouse & Dagster · Apache Kafka, Python, Rust, MLOps et Cloud Native",
       "landmarkName": "Forge d’Adamantine"
     },
     "education": {
       "shortLabel": "Formation",
       "title": "Formation Académique",
-      "subtitle": "Ingénierie informatique, systèmes distribués et fondations mathématiques",
+      "subtitle": "Ingénierie informatique à l’EISTI (CY Tech) et fondations scientifiques",
       "landmarkName": "Bosquet d’Émeraude"
     },
-    "certifications": {
-      "shortLabel": "Certifications",
-      "title": "Certifications & Standards",
-      "subtitle": "Cloud, DevOps, sécurité applicative et excellence opérationnelle",
+    "projects": {
+      "shortLabel": "Projets",
+      "title": "Projets & Réalisations",
+      "subtitle": "Extensions navigateur Chrome & Firefox (Upkeep, Twitch Companion) et site communautaire MTG Pau",
       "landmarkName": "Sanctuaire du Prisme Astral"
     },
     "languages": {
       "shortLabel": "Langues",
       "title": "Langues & Communication",
-      "subtitle": "Collaboration technique internationale et rédaction d’architecture",
+      "subtitle": "Collaboration internationale, ateliers métier et transmission technique",
       "landmarkName": "Pont des Lanternes"
     },
     "hobbies": {
       "shortLabel": "Passions",
       "title": "Exploration & Passions",
-      "subtitle": "Veille IA, graphisme temps réel, open-source et sport d’endurance",
+      "subtitle": "Magic: The Gathering en compétition, gastronomie, nature & transmission technique",
       "landmarkName": "Belvédère de la Haute Citadelle"
     }
   },
   "identity": {
-    "role": "Technical Lead",
-    "location": "Toulouse, France",
-    "availability": "Ouvert aux projets ambitieux & échanges techniques",
-    "headline": "Architecture logicielle, IA appliquée et expériences web d’exception.",
-    "bio": "Technical Lead passionné par la conception d’architectures distribuées, l’ingénierie front-end moderne (Vue 3, TypeScript, WebGL) et l’industrialisation CI/CD. J’accompagne des équipes produit pour transformer des défis techniques complexes en systèmes fiables, rapides et mémorables.",
+    "role": "Lead Data Engineer · ClickHouse & Dagster",
+    "location": "Pau, Nouvelle-Aquitaine, France",
+    "availability": "Lead Data / Software / AI Engineer @Paylead · Spécialiste ClickHouse & Dagster",
+    "headline": "Créer de la valeur par la donnée et bâtir des plateformes scalables & intelligentes.",
+    "bio": "Lead Data, Software & AI Engineer avec plus de 8 ans d’expérience dans l’architecture de systèmes distribués, de systèmes agentiques et de plateformes data scalables. J’ai développé une expertise approfondie sur ClickHouse et Dagster — de la modélisation OLAP temps réel haute volumétrie jusqu’à l’orchestration de plateformes data orientées assets — tout en intervenant sur l’ensemble du cycle logiciel (Python, Rust, Java, TypeScript, Kafka et IA) pour transformer des données complexes en produits fiables à fort impact métier.",
+    "expertiseTitle": "Expertise de référence — ClickHouse & Dagster",
+    "expertise": [
+      {
+        "title": "ClickHouse",
+        "description": "Architecture analytique OLAP à grande échelle, modélisation MergeTree, vues matérialisées, ingestion temps réel depuis Kafka et optimisation de requêtes critiques."
+      },
+      {
+        "title": "Dagster",
+        "description": "Conception de plateformes d’orchestration orientées Software-Defined Assets, gouvernance, lignage, observabilité des pipelines ELT/ML et industrialisation en production."
+      }
+    ],
     "experienceMetricLabel": "ans d’expérience",
     "extraMetrics": [
-      { "value": "40+", "label": "projets livrés en production" },
-      { "value": "99.95%", "label": "disponibilité plateforme" }
+      { "value": "7+ ans", "label": "enseignant vacataire Bac+5 (CY Tech)" }
     ]
   },
   "experiences": [
     {
-      "id": "exp-lead",
-      "role": "Technical Lead — Architecture Web & IA",
-      "company": "NovaScale Engineering",
-      "period": "2023 — Présent",
-      "location": "Toulouse · Hybride",
-      "summary": "Direction technique de trois squads produit (12 ingénieurs). Conception d’une plateforme SaaS modulaire Vue 3 / TypeScript enrichie d’assistants d’analyse temps réel et d’une chaîne CI/CD automatisée.",
-      "impact": "Temps de déploiement divisé par 4 et adoption par 85 000 utilisateurs actifs.",
-      "stack": ["Vue 3", "TypeScript", "Node.js", "Three.js", "Kubernetes", "GitHub Actions"]
+      "id": "exp-paylead",
+      "role": "Lead Data Engineer — Data Platform & IA",
+      "company": "Paylead",
+      "period": "Sept. 2023 — Présent",
+      "location": "Paris, Île-de-France · Remote",
+      "summary": "Pilotage, mentorat, développement et modernisation de la Data Platform chez Paylead. Conception et déploiement de projets transverses : APIs, orchestrations, serveurs MCP, agents IA et applications front-end pour permettre à toutes les équipes de tirer un maximum de valeur de la donnée.",
+      "impact": "Passage à l’échelle de la plateforme Data & IA temps réel (streaming, OLAP, orchestration et passerelle IA).",
+      "stack": ["ClickHouse", "Apache Kafka", "Dagster", "Python (FastAPI/Flask)", "Rust", "dbt / dlt", "Polars / Pandas", "PostgreSQL", "MLflow", "Pydantic AI / DSPy / LiteLLM", "Nomad", "Terraform", "Vue / Angular"]
     },
     {
-      "id": "exp-senior",
-      "role": "Senior Full-Stack Engineer",
-      "company": "Aether Cloud Systems",
-      "period": "2020 — 2023",
-      "location": "Toulouse",
-      "summary": "Refonte complète d’un portail d’orchestration cloud et de visualisation de workflows distribués. Mise en place d’un design system strict et de pipelines de tests end-to-end.",
-      "impact": "Réduction de 42% de la latence perçue et zéro régression critique sur 18 mois.",
-      "stack": ["TypeScript", "Vue.js", "Go", "PostgreSQL", "Docker", "Terraform"]
+      "id": "exp-cytech",
+      "role": "Intervenant Vacataire (Bac+5)",
+      "company": "CY Tech",
+      "period": "Oct. 2019 — Présent",
+      "location": "Pau, Nouvelle-Aquitaine",
+      "summary": "Professeur vacataire en enseignement supérieur (cycle ingénieur Bac+5) : MLOps et bonnes pratiques d’industrialisation de modèles, DevSecOps & Infrastructure, architectures microservices et Software Craftsmanship.",
+      "impact": "Plus de 7 ans de partage d’expérience terrain et de formation des promotions ingénieurs aux standards de production.",
+      "stack": ["MLOps", "DevSecOps", "Infrastructure", "Microservices", "Software Craftsmanship"]
     },
     {
-      "id": "exp-dev",
-      "role": "Ingénieur Logiciel Full-Stack",
-      "company": "Helios Digital Lab",
-      "period": "2018 — 2020",
-      "location": "Toulouse",
-      "summary": "Développement d’applications web métier haute fréquence, API REST/GraphQL et intégration continue dès mes débuts professionnels en septembre 2018.",
-      "impact": "Livraison de 6 produits clients en production avec couverture de tests supérieure à 85%.",
-      "stack": ["TypeScript", "Svelte", "Node.js", "GraphQL", "CI/CD"]
+      "id": "exp-matcha",
+      "role": "Software, Data & Ops Engineer",
+      "company": "Matcha",
+      "period": "Sept. 2022 — Août 2023",
+      "location": "Paris, Île-de-France",
+      "summary": "Ingénierie Ops, Data et Backend : développement d’APIs Python et JavaScript, administration de bases polyglottes (MongoDB, PostgreSQL, Redis), observabilité Datadog et déploiements conteneurisés multi-cloud.",
+      "impact": "Fiabilisation des pipelines CI/CD et autoscaling dynamique sous Kubernetes (Helm, Keda) sur Scaleway, Azure et AWS.",
+      "stack": ["Python (FastAPI/Flask)", "Pandas / NumPy", "JavaScript", "Kubernetes / Helm / Keda", "Docker", "Scaleway / Azure / AWS", "Datadog", "GitHub Actions / Drone CI", "PostgreSQL / MongoDB / Redis"]
+    },
+    {
+      "id": "exp-total-lead",
+      "role": "Technical Lead & Lead Data Engineer — Assets in Operations",
+      "company": "TotalEnergies (Capgemini)",
+      "period": "Oct. 2020 — Sept. 2022",
+      "location": "Pau, Nouvelle-Aquitaine",
+      "summary": "Évolution de Data Engineer à Lead Developer puis Technical Lead pour les produits Data Science d’Assets in Operations. Management complet d’équipes full-stack offshore (Inde), responsabilité FinOps, performance, MLOps et ateliers produit internationaux.",
+      "impact": "Industrialisation ML/DL sur Azure Databricks & MLflow (streaming et cold data) et déploiement en Italie, Angola, Nigeria et Congo.",
+      "stack": ["Azure Databricks", "MLflow", "DataGalaxy", "Azure Pipelines / GitHub Actions", "Terraform / Ansible", "Python (TensorFlow/Scikit)", "TypeScript (Angular/React)", "Java / C# / Kotlin", "Grafana / PowerBI"]
+    },
+    {
+      "id": "exp-total-sismage",
+      "role": "Software & AI Engineer — Sismage-CIG Innovation & DACC",
+      "company": "TotalEnergies (Capgemini)",
+      "period": "Avr. 2018 — Oct. 2020",
+      "location": "Pau, Nouvelle-Aquitaine",
+      "summary": "Développement logiciel Java/Python et IA pour la géophysique (Sismage-CIG Innovation, service AVO et stage initial au Data Analytics Competence Center en maintenance prédictive). Outils R&D AlKemia, détection automatique de chenaux sismiques par CNN et applications web développement durable.",
+      "impact": "Accélération d’un workflow géophysique critique passé de 2–3 jours de traitement à moins d’1 heure.",
+      "stack": ["Java 8", "Python (Flask/TensorFlow/Keras)", "Scikit-Learn / Pandas", "Vue.js", "Docker", "Jenkins / Gerrit / Sonar", "D3.js"]
+    },
+    {
+      "id": "exp-nsu",
+      "role": "Stagiaire Recherche & Développement",
+      "company": "Novosibirsk State University",
+      "period": "Juin 2017 — Sept. 2017",
+      "location": "Novosibirsk, Russie",
+      "summary": "Réalisation d’un site web d’analyse statistique pour le laboratoire de linguistique, avec nouvelles datavisualisations d’études publiques (nuages de mots, courbes colorées) et traduction russe/français.",
+      "impact": "Plateforme publique déployée (dictaverf.nsu.ru) au service des travaux de recherche du laboratoire.",
+      "stack": ["PostgreSQL", "JavaScript", "D3.js", "PHP", "HTML5 / CSS3"]
     }
   ],
   "education": [
     {
-      "id": "edu-master",
-      "degree": "Diplôme d’Ingénieur en Informatique & Systèmes Distribués",
-      "institution": "École d’Ingénieurs du Numérique — Toulouse",
-      "period": "2015 — 2018",
-      "focus": "Génie logiciel, architecture cloud, algorithmique avancée et intelligence artificielle.",
+      "id": "edu-eisti",
+      "degree": "Diplôme d’Ingénieur — Ingénierie Informatique",
+      "institution": "EISTI — École Internationale des Sciences du Traitement de l’Information",
+      "period": "2014 — 2019",
+      "focus": "Ingénierie informatique, traitement de la donnée, algorithmique avancée, intelligence artificielle et architectures distribuées.",
       "highlights": [
-        "Projet de fin d’études sur l’orchestration de pipelines temps réel et visualisation 3D",
-        "Mention Très Bien · Major de spécialité Architectures Web & Distribuées"
+        "Stage de recherche international en datavisualisation à la Novosibirsk State University (Russie)",
+        "Stage de fin d’études en Machine Learning au Data Analytics Competence Center de TotalEnergies",
+        "Retour au sein de l’école (devenue CY Tech) dès octobre 2019 en tant qu’intervenant vacataire Bac+5"
       ]
     },
     {
-      "id": "edu-licence",
-      "degree": "Licence Informatique & Mathématiques Appliquées",
-      "institution": "Université Toulouse III — Paul Sabatier",
-      "period": "2012 — 2015",
-      "focus": "Structures de données, systèmes d’exploitation, réseaux et modélisation mathématique.",
+      "id": "edu-bac",
+      "degree": "Baccalauréat",
+      "institution": "Lycée Michelet (Lannemezan, 65)",
+      "period": "2013 — 2014",
+      "focus": "Parcours scientifique en Hautes-Pyrénées et pédagogie des mathématiques.",
       "highlights": [
-        "Fondations solides en algèbre linéaire appliquée au rendu graphique",
-        "Initiation à la contribution open-source et aux méthodologies agiles"
+        "Plus d’une centaine d’heures de cours particuliers de mathématiques dispensées jusqu’au niveau Bac (2013 — 2017)"
       ]
     }
   ],
-  "certifications": [
+  "projects": [
     {
-      "id": "cert-ai",
-      "title": "Applied Generative AI & LLM Systems Architecture",
-      "issuer": "DeepLearning.AI",
-      "year": "2025",
-      "domain": "Intelligence Artificielle",
-      "credentialNote": "Conception d’agents, évaluation rigoureuse et intégration produit à faible latence."
+      "id": "proj-upkeep",
+      "title": "Upkeep",
+      "category": "Extension Navigateur · Chrome & Firefox",
+      "description": "Extension Manifest V3 conçue pour moderniser l’interface de Magic: The Gathering sur endstep.cc : double cimetière temps réel avec filtrage par type, timeline de phases centrale, journal de partie verrouillé, raccourcis clavier et thèmes d’accessibilité (daltonisme, haut contraste), sans collecte de données.",
+      "stack": ["Manifest V3", "Chrome Web Store", "Firefox Add-ons", "TypeScript / DOM", "Magic: The Gathering"],
+      "links": [
+        { "label": "Chrome", "url": "https://chromewebstore.google.com/detail/upkeep/hjmjcdhcmjnnjmlfmhcimpoahmolamco" },
+        { "label": "Firefox", "url": "https://addons.mozilla.org/firefox/addon/upkeep/" },
+        { "label": "GitHub", "url": "https://github.com/LPauzies/Upkeep" }
+      ]
     },
     {
-      "id": "cert-ckad",
-      "title": "Certified Kubernetes Application Developer (CKAD)",
-      "issuer": "Cloud Native Computing Foundation",
-      "year": "2024",
-      "domain": "Cloud & Orchestration",
-      "credentialNote": "Déploiement, observabilité et résilience de workloads conteneurisés."
+      "id": "proj-twitch-companion",
+      "title": "Twitch Companion",
+      "category": "Extension Navigateur · Chrome & Firefox",
+      "description": "Extension open-source de suivi Twitch permettant de garder un accès instantané à ses streamers favoris, explorer les jeux et chaînes en direct et recevoir des notifications bureau et audio personnalisables. Entièrement migrée vers Manifest V3 (Service Workers ES2022, API Helix).",
+      "stack": ["Manifest V3", "Service Workers ES2022", "Twitch Helix API", "Chrome & Firefox"],
+      "links": [
+        { "label": "Chrome", "url": "https://chromewebstore.google.com/detail/twitch-companion/ifaphfnmkfkfegglnlfepabckecpnmfe" },
+        { "label": "Firefox", "url": "https://addons.mozilla.org/firefox/addon/twitch-companion/" },
+        { "label": "GitHub", "url": "https://github.com/LPauzies/twitch-companion" }
+      ]
     },
     {
-      "id": "cert-aws",
-      "title": "AWS Certified Solutions Architect — Associate",
-      "issuer": "Amazon Web Services",
-      "year": "2023",
-      "domain": "Architecture Cloud",
-      "credentialNote": "Systèmes hautement disponibles, sécurité IAM et optimisation FinOps."
-    },
-    {
-      "id": "cert-gh",
-      "title": "GitHub Actions & Advanced Security Specialist",
-      "issuer": "GitHub",
-      "year": "2022",
-      "domain": "CI/CD & DevSecOps",
-      "credentialNote": "Automatisation de workflows, conformité supply-chain et qualité continue."
+      "id": "proj-mtgpau",
+      "title": "MTG Pau",
+      "category": "Site Associatif · Magic: The Gathering",
+      "description": "Site officiel de l’association Magic: The Gathering de Pau : vitrine communautaire, présentation des formats joués (Modern, Commander, Pauper, Duel Commander), calendrier des tournois et point d’entrée pour les joueurs locaux de tous niveaux.",
+      "stack": ["Web SPA", "GitHub Pages", "SEO Local", "Communauté MTG"],
+      "links": [
+        { "label": "Visiter le site", "url": "https://mtgpau.github.io/mtgpau/" }
+      ]
     }
   ],
   "skills": [
     {
-      "id": "frontend",
-      "category": "Front-End & 3D",
-      "description": "Interfaces ultra-fluides, architectures réactives et rendu WebGL temps réel.",
+      "id": "data",
+      "category": "Data Platform & Streaming",
+      "description": "Plateformes data scalables, moteurs analytiques OLAP/OLTP, orchestration orientée assets et streaming temps réel.",
       "items": [
-        { "name": "Vue 3 & Composition API", "level": 96, "context": "Architecture modulaire & stores typés" },
-        { "name": "TypeScript", "level": 95, "context": "Typage strict de bout en bout" },
-        { "name": "Three.js / WebGL / GLSL", "level": 88, "context": "Scènes PBR, shaders et micro-interactions" },
-        { "name": "Tailwind CSS & Design Systems", "level": 94, "context": "Tokens, accessibilité et performance" }
+        { "name": "ClickHouse (OLAP)", "context": "Modélisation analytique haute performance, tuning de schémas & requêtage massif temps réel" },
+        { "name": "Dagster", "context": "Orchestration data orientée assets, observabilité & industrialisation de pipelines ELT/ETL" },
+        { "name": "Apache Kafka", "context": "Streaming temps réel, architectures événementielles distribuées & ingestion à forte volumétrie" },
+        { "name": "dbt / dlt & Polars", "context": "Transformations analytiques modernes & traitement vectorisé haute vitesse" },
+        { "name": "PostgreSQL / MongoDB / Redis", "context": "Bases OLTP, cache distribué & Azure Databricks" }
       ]
     },
     {
-      "id": "backend",
-      "category": "Back-End & IA",
-      "description": "APIs résilientes, orchestration d’agents IA et traitement de données à l’échelle.",
+      "id": "ai",
+      "category": "IA Agentique & MLOps",
+      "description": "Systèmes agentiques, serveurs MCP, passerelles LLM et industrialisation de modèles en production.",
       "items": [
-        { "name": "Node.js / NestJS", "level": 92, "context": "Services distribués & streaming temps réel" },
-        { "name": "Python & Pipelines IA", "level": 85, "context": "RAG, évaluation de modèles & embeddings" },
-        { "name": "PostgreSQL / Redis", "level": 89, "context": "Modélisation, indexation & cache" },
-        { "name": "GraphQL / REST / WebSockets", "level": 93, "context": "Contrats d’API stables et observables" }
+        { "name": "Pydantic AI / DSPy / LiteLLM / MCP", "context": "Agents autonomes, AI Gateway & intégration produit" },
+        { "name": "MLflow & MLOps", "context": "Cycle de vie des modèles, retraining automatisé & gouvernance" },
+        { "name": "PyTorch / TensorFlow / Scikit-Learn", "context": "Machine Learning, Deep Learning (CNN) & maintenance prédictive" },
+        { "name": "Pandas / NumPy", "context": "Calcul scientifique, feature engineering & analyse exploratoire" }
       ]
     },
     {
-      "id": "devops",
-      "category": "Cloud & CI/CD",
-      "description": "Automatisation totale du commit à la production avec zéro friction.",
+      "id": "software",
+      "category": "Software & Web Engineering",
+      "description": "Ingénierie logicielle full-cycle, APIs résilientes, microservices et interfaces web modernes.",
       "items": [
-        { "name": "GitHub Actions", "level": 96, "context": "Workflows composites, matrices & déploiements" },
-        { "name": "Docker & Kubernetes", "level": 90, "context": "Microservices, Helm & autoscaling" },
-        { "name": "Terraform & Cloud AWS/GCP", "level": 84, "context": "Infrastructure as Code reproductible" },
-        { "name": "Observabilité (OpenTelemetry)", "level": 87, "context": "Traces, métriques et alerting" }
+        { "name": "Python (FastAPI / Flask)", "context": "APIs haute performance, plateformes data & tooling développeur" },
+        { "name": "Rust & Java (Spring)", "context": "Services critiques bas niveau, microservices & R&D industrielle" },
+        { "name": "TypeScript / Vue.js / Angular", "context": "Portails internes, datavisualisation & applications produit" },
+        { "name": "Software Craftsmanship", "context": "Clean Architecture, mentoring & revues techniques exigeantes" }
+      ]
+    },
+    {
+      "id": "cloud",
+      "category": "Cloud, Infra & DevSecOps",
+      "description": "Infrastructure as Code, orchestration de conteneurs multi-cloud et automatisation CI/CD.",
+      "items": [
+        { "name": "Docker / Kubernetes / Nomad", "context": "Helm, Keda & orchestration de workloads distribués" },
+        { "name": "Terraform & Ansible", "context": "Infrastructure as Code reproductible et multi-environnements" },
+        { "name": "GitLab CI / GitHub Actions / Azure", "context": "Chaînes CI/CD industrielles & DevSecOps" },
+        { "name": "Azure / AWS / GCP / Scaleway", "context": "Multi-cloud, FinOps, Datadog & Grafana" }
       ]
     }
   ],
   "languages": [
     {
       "name": "Français",
-      "level": "Langue maternelle",
+      "level": "Langue maternelle ou bilingue",
       "score": 100,
-      "details": "Rédaction technique, animation d’ateliers d’architecture et prises de parole."
+      "details": "Enseignement supérieur à CY Tech, animation d’ateliers d’architecture et leadership technique."
     },
     {
       "name": "Anglais",
-      "level": "Courant professionnel (C1)",
+      "level": "Capacité professionnelle complète",
       "score": 90,
-      "details": "Travail quotidien avec des équipes internationales, documentation et revues de code."
+      "details": "Management d’équipes internationales, ateliers multi-pays (Italie, Angola, Nigeria, Congo) et documentation."
     },
     {
       "name": "Espagnol",
-      "level": "Intermédiaire opérationnel (B1)",
-      "score": 62,
+      "level": "Capacité professionnelle limitée",
+      "score": 55,
       "details": "Échanges courants et compréhension professionnelle."
     }
   ],
   "hobbies": [
     {
-      "title": "Creative Coding & Shaders 3D",
-      "domain": "Expérimentation visuelle",
-      "description": "Exploration de la géométrie procédurale, des champs de particules et du design d’interaction spatiale."
+      "title": "Enseignement & Transmission Tech",
+      "domain": "Pédagogie",
+      "description": "Intervenant vacataire en cycle ingénieur à CY Tech depuis 2019 (MLOps, DevSecOps, Microservices) après plusieurs années de tutorat en mathématiques."
     },
     {
-      "title": "Open Source & Outillage Dev",
-      "domain": "Communauté",
-      "description": "Création d’outils de productivité, templates CI/CD et partage de bonnes pratiques sur GitHub."
+      "title": "Systèmes Agentiques & IA Appliquée",
+      "domain": "Innovation",
+      "description": "Exploration active des architectures MCP, agents autonomes (DSPy, Pydantic AI) et passerelles IA pour amplifier la productivité métier."
     },
     {
-      "title": "Trail Running & Pyrénées",
-      "domain": "Endurance",
-      "description": "Sorties longue distance en montagne pour cultiver la persévérance et la clarté d’esprit."
+      "title": "Open Source & Software Craftsmanship",
+      "domain": "Ingénierie",
+      "description": "Conception d’outils développeurs, veille autour de Rust, ClickHouse et Dagster, et partage de bonnes pratiques d’architecture sur GitHub."
     },
     {
-      "title": "Veille Intelligence Artificielle",
-      "domain": "Recherche appliquée",
-      "description": "Prototypage rapide autour des modèles multimodaux, du code assisté et des interfaces génératives."
+      "title": "Magic: The Gathering — Compétition & Communauté",
+      "domain": "Stratégie & Associatif",
+      "description": "Community Manager au sein d’une association Magic: The Gathering et joueur compétitif. Une discipline exigeante mêlant analyse stratégique, gestion de probabilités, prise de décision sous pression et animation de communauté."
+    },
+    {
+      "title": "Cuisine & Gastronomie",
+      "domain": "Art Culinaire",
+      "description": "Passionné par la cuisine et la bonne chère : travail des produits de saison, précision des accords et plaisir de partager des moments conviviaux autour d’une belle table."
+    },
+    {
+      "title": "Nature & Monde Animal",
+      "domain": "Équilibre",
+      "description": "Profondément attaché à la nature, à la préservation du vivant et au monde animal — une source essentielle d’équilibre et de ressourcement au quotidien."
     }
   ]
 }

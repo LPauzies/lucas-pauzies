@@ -13,7 +13,7 @@ export type ChapterId =
   | 'experiences'
   | 'skills'
   | 'education'
-  | 'certifications'
+  | 'projects'
   | 'languages'
   | 'hobbies';
 
@@ -80,13 +80,18 @@ export interface EducationItem {
   highlights: string[];
 }
 
-export interface CertificationItem {
+export interface ProjectLink {
+  label: string;
+  url: string;
+}
+
+export interface ProjectItem {
   id: string;
   title: string;
-  issuer: string;
-  year: string;
-  domain: string;
-  credentialNote: string;
+  category: string;
+  description: string;
+  stack: string[];
+  links: ProjectLink[];
 }
 
 export interface SkillGroup {
@@ -95,7 +100,6 @@ export interface SkillGroup {
   description: string;
   items: {
     name: string;
-    level: number;
     context: string;
   }[];
 }
@@ -298,7 +302,7 @@ const NODE_META: { id: NodeChapterId; index: string; accentHex: number }[] = [
   { id: 'experiences', index: '02', accentHex: 0x38bdf8 },
   { id: 'skills', index: '03', accentHex: 0xf97316 },
   { id: 'education', index: '04', accentHex: 0x34d399 },
-  { id: 'certifications', index: '05', accentHex: 0xeab308 },
+  { id: 'projects', index: '05', accentHex: 0xeab308 },
   { id: 'languages', index: '06', accentHex: 0xf59e0b },
   { id: 'hobbies', index: '07', accentHex: 0xd6ae66 },
 ];
@@ -437,8 +441,8 @@ export function usePortfolioData() {
   const education = computed<EducationItem[]>(
     () => getLocaleContent(currentLocale.value).education
   );
-  const certifications = computed<CertificationItem[]>(
-    () => getLocaleContent(currentLocale.value).certifications
+  const projects = computed<ProjectItem[]>(
+    () => getLocaleContent(currentLocale.value).projects
   );
   const skillGroups = computed<SkillGroup[]>(
     () => getLocaleContent(currentLocale.value).skills
@@ -458,7 +462,7 @@ export function usePortfolioData() {
     cameraPresets,
     experiences,
     education,
-    certifications,
+    projects,
     skillGroups,
     languages,
     hobbies,
@@ -579,7 +583,8 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
           sameAs: [sharedMeta.identity.githubUrl, sharedMeta.identity.linkedinUrl].filter(Boolean),
           address: {
             '@type': 'PostalAddress',
-            addressLocality: 'Toulouse',
+            addressLocality: 'Pau',
+            addressRegion: 'Nouvelle-Aquitaine',
             addressCountry: 'FR',
           },
           knowsAbout: allSkills,
@@ -587,11 +592,6 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
           alumniOf: loc.education.map((e) => ({
             '@type': 'EducationalOrganization',
             name: e.institution,
-          })),
-          hasCredential: loc.certifications.map((c) => ({
-            '@type': 'EducationalOccupationalCredential',
-            name: c.title,
-            recognizedBy: { '@type': 'Organization', name: c.issuer },
           })),
         },
         {

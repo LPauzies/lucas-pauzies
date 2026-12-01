@@ -26,25 +26,16 @@ const cameraTrigger = ref(0);
 const audioEnabled = ref(true);
 const hudHidden = ref(false);
 const contactOpen = ref(false);
-const tourActive = ref(false);
-
-let tourRafId = 0;
-let tourLastTime = 0;
+const exploreMode = ref(false);
 
 const activeNodeChapter = computed<NodeChapterId | null>(() =>
-  activeChapter.value === 'overview' ? null : activeChapter.value
+  exploreMode.value || activeChapter.value === 'overview'
+    ? null
+    : activeChapter.value
 );
 
-function stopTour() {
-  if (tourRafId) {
-    cancelAnimationFrame(tourRafId);
-    tourRafId = 0;
-  }
-  tourActive.value = false;
-}
-
 function selectChapter(id: ChapterId) {
-  stopTour();
+  exploreMode.value = false;
   activeChapter.value = id;
   scrollTarget.value = getStopProgress(id);
   const idx = JOURNEY_STOPS.findIndex((s) => s.id === id);
@@ -53,7 +44,7 @@ function selectChapter(id: ChapterId) {
 }
 
 function handleScrollStep(dir: -1 | 1) {
-  stopTour();
+  if (exploreMode.value) return;
   const currentIndex = JOURNEY_STOPS.findIndex(
     (s) => s.id === activeChapter.value
   );
@@ -66,19 +57,12 @@ function handleScrollStep(dir: -1 | 1) {
   }
 }
 
-function handleScrollSync(progress: number, syncedChapter: ChapterId) {
+function handleScrollSync(progress: number) {
   scrollCurrent.value = progress;
-  if (tourActive.value && syncedChapter !== activeChapter.value) {
-    activeChapter.value = syncedChapter;
-    const idx = JOURNEY_STOPS.findIndex((s) => s.id === syncedChapter);
-    if (idx > 0) {
-      soundEngine.playSelect(310 + idx * 42);
-    }
-  }
 }
 
 function stepChapter(dir: -1 | 1) {
-  stopTour();
+  exploreMode.value = false;
   const currentIndex = JOURNEY_STOPS.findIndex(
     (s) => s.id === activeChapter.value
   );
@@ -88,7 +72,7 @@ function stepChapter(dir: -1 | 1) {
 }
 
 function selectCamera(presetId: CameraPresetId) {
-  stopTour();
+  exploreMode.value = false;
   activeChapter.value = 'overview';
   cameraPreset.value = presetId;
   cameraTrigger.value++;
@@ -99,32 +83,9 @@ function toggleAudio() {
   audioEnabled.value = soundEngine.toggle();
 }
 
-function toggleTour() {
-  if (tourActive.value) {
-    stopTour();
-    return;
-  }
-  tourActive.value = true;
-  if (scrollTarget.value >= 0.98) {
-    scrollTarget.value = 0;
-  }
-  tourLastTime = performance.now();
-  soundEngine.playSelect(349.23);
-
-  const advanceTour = (now: number) => {
-    if (!tourActive.value) return;
-    const dt = Math.min((now - tourLastTime) / 1000, 0.1);
-    tourLastTime = now;
-    const next = scrollTarget.value + dt * 0.032;
-    if (next >= 1) {
-      scrollTarget.value = 1;
-      stopTour();
-      return;
-    }
-    scrollTarget.value = next;
-    tourRafId = requestAnimationFrame(advanceTour);
-  };
-  tourRafId = requestAnimationFrame(advanceTour);
+function toggleExploreMode() {
+  exploreMode.value = !exploreMode.value;
+  soundEngine.playSelect(exploreMode.value ? 392 : 310);
 }
 
 function handleKeyDown(event: KeyboardEvent) {
@@ -134,16 +95,29 @@ function handleKeyDown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     if (contactOpen.value) {
       contactOpen.value = false;
+    } else if (exploreMode.value) {
+      exploreMode.value = false;
+      soundEngine.playSelect(310);
     } else if (activeChapter.value !== 'overview') {
       selectChapter('overview');
     }
     return;
   }
 
-  if (event.key.toLowerCase() === 'h') {
+  if (event.key.toLowerCase() === 'e' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (!contactOpen.value) {
+      toggleExploreMode();
+    }
+    return;
+  }
+
+  if (event.key.toLowerCase() === 'h' && !event.ctrlKey && !event.metaKey && !event.altKey) {
     hudHidden.value = !hudHidden.value;
     return;
   }
+
+  // Let Free-Roam mode own movement keys (Arrow keys & ZQSD/WASD)
+  if (exploreMode.value) return;
 
   if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
     stepChapter(1);
@@ -166,7 +140,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  stopTour();
   window.removeEventListener('keydown', handleKeyDown);
   soundEngine.dispose();
 });
@@ -189,12 +162,11 @@ onBeforeUnmount(() => {
       :camera-preset="cameraPreset"
       :camera-trigger="cameraTrigger"
       :hud-hidden="hudHidden"
-      :tour-active="tourActive"
+      :explore-mode="exploreMode"
       @select-chapter="selectChapter"
       @scroll-step="handleScrollStep"
       @scroll-sync="handleScrollSync"
-      @toggle-tour="toggleTour"
-      @user-interact="stopTour"
+      @toggle-explore="toggleExploreMode"
     />
 
     <ChapterDrawer
@@ -205,18 +177,21 @@ onBeforeUnmount(() => {
     />
 
     <BottomDock
+      v-if="!exploreMode"
       :active-chapter="activeChapter"
       :scroll-progress="scrollCurrent"
       :exploded="exploded"
       :camera-preset="cameraPreset"
       :audio-enabled="audioEnabled"
       :hud-hidden="hudHidden"
+      :explore-mode="exploreMode"
       @select-chapter="selectChapter"
       @step-chapter="stepChapter"
       @update:exploded="exploded = $event"
       @select-camera="selectCamera"
       @toggle-audio="toggleAudio"
       @toggle-hud="hudHidden = !hudHidden"
+      @toggle-explore="toggleExploreMode"
     />
 
     <ContactModal :open="contactOpen" @close="contactOpen = false" />
