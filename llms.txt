@@ -1,38 +1,40 @@
-# Lucas Pauzies — Portfolio 3D (Technical Lead)
+# Lucas Pauzies — Portfolio 3D (Lead Data Engineer · Expert ClickHouse / Dagster)
 
-> Technical Lead basé à Toulouse (France), spécialisé en architecture logicielle moderne, Vue 3, TypeScript, rendu 3D WebGL/Three.js, Cloud Native, CI/CD et intelligence artificielle appliquée.
+> Lead Data, Software & AI Engineer et Expert ClickHouse / Dagster chez Paylead, basé à Pau (Nouvelle-Aquitaine, France). Plus de 8 ans d'expérience en architectures distribuées, plateformes data scalables, streaming temps réel (ClickHouse, Dagster, Apache Kafka), MLOps et systèmes agentiques IA.
 
 ## Identité
 - Nom : Lucas Pauzies (alias GitHub : LPauzies)
-- Rôle : Technical Lead — Architecture Web, Cloud & IA
-- Expérience : En poste depuis septembre 2018
-- Localisation : Toulouse, France
-- Contact : contact@lucaspauzies.dev
+- Rôle : Lead Data Engineer · Expert ClickHouse / Dagster — Software, Data & AI Engineer @Paylead
+- Expérience : 8+ ans (en poste depuis avril 2018)
+- Localisation : Pau, Nouvelle-Aquitaine, France
+- Contact : lucas.pauzies@hotmail.fr
 - GitHub : https://github.com/LPauzies
 - LinkedIn : https://www.linkedin.com/in/lucas-pauzies
 
 ## Expériences clés
-- **Technical Lead — Architecture Web & IA** chez NovaScale Engineering (2023 — Présent) : Direction technique de 3 squads (12 ingénieurs), plateforme SaaS Vue 3 / TypeScript, assistants IA temps réel, CI/CD GitHub Actions & Kubernetes.
-- **Senior Full-Stack Engineer** chez Aether Cloud Systems (2020 — 2023) : Orchestration cloud, design system strict, TypeScript, Vue.js, Go, PostgreSQL, Docker, Terraform.
-- **Ingénieur Logiciel Full-Stack** chez Helios Digital Lab (2018 — 2020) : Applications métier haute fréquence, API REST/GraphQL, Svelte, Node.js, CI/CD.
+- **Lead Data Engineer — Data Platform & IA** chez Paylead (Sept. 2023 — Présent) : Pilotage, mentorat et évolution de la Data Platform (ClickHouse, Apache Kafka, Dagster, Python FastAPI/Flask, Rust, dbt/dlt, Polars, PostgreSQL, MLflow, Pydantic AI, DSPy, LiteLLM, MCP, Nomad, Terraform, Vue/Angular).
+- **Intervenant Vacataire (Bac+5)** à CY Tech (Oct. 2019 — Présent) : Enseignement supérieur en MLOps, DevSecOps & Infrastructure, Architectures Microservices et Software Craftsmanship.
+- **Software, Data & Ops Engineer** chez Matcha (Sept. 2022 — Août 2023) : Backend Python/JS, Kubernetes (Helm, Keda), Docker, Scaleway/Azure/AWS, Datadog, MongoDB, PostgreSQL, Redis, GitHub Actions & Drone CI.
+- **Technical Lead & Lead Data Engineer — Assets in Operations** chez TotalEnergies via Capgemini (Oct. 2020 — Sept. 2022) : Management d'équipes full-stack offshore, FinOps, MLOps sur Azure Databricks & MLflow, Terraform/Ansible, déploiements internationaux (Italie, Angola, Nigeria, Congo).
+- **Software & AI Engineer — Sismage-CIG Innovation, AVO & DACC** chez TotalEnergies via Capgemini (Avr. 2018 — Oct. 2020) : Outils R&D Java 8 / Python, CNN pour détection sismique, maintenance prédictive ML, réduction d'un workflow géophysique de 2–3 jours à moins d'1 heure.
+- **Stagiaire R&D** à la Novosibirsk State University (Juin 2017 — Sept. 2017) : Plateforme web statistique et datavisualisation (PostgreSQL, D3.js, JS, PHP) pour le laboratoire de linguistique.
 
 ## Compétences techniques
-- Front-End & 3D : Vue 3 (Composition API), TypeScript, Three.js, WebGL, GLSL, Tailwind CSS, Design Systems
-- Back-End & IA : Node.js, NestJS, Python, Pipelines IA (RAG, embeddings, évaluation LLM), PostgreSQL, Redis, GraphQL, WebSockets
-- Cloud & CI/CD : GitHub Actions, Docker, Kubernetes, Terraform, AWS, GCP, OpenTelemetry
+- Data Platform & Streaming : ClickHouse (OLAP), Apache Kafka, Dagster, dbt, dlt, Polars, Pandas, PostgreSQL, MongoDB, Redis, Azure Databricks
+- IA Agentique & MLOps : Pydantic AI, DSPy, LiteLLM, serveurs MCP, AI Gateway, MLflow, PyTorch, TensorFlow, Scikit-Learn
+- Software & Web : Python (FastAPI, Flask), Rust, Java (Spring), TypeScript, Vue.js, Angular, Software Craftsmanship
+- Cloud & DevSecOps : Docker, Kubernetes (Helm, Keda), Nomad, Terraform, Ansible, GitLab CI, GitHub Actions, Azure Pipelines, Azure, AWS, GCP, Scaleway, Datadog, Grafana
 
-## Formation & Certifications
-- Diplôme d'Ingénieur en Informatique & Systèmes Distribués (Toulouse, 2015 — 2018)
-- Licence Informatique & Mathématiques Appliquées — Université Toulouse III Paul Sabatier (2012 — 2015)
-- Applied Generative AI & LLM Systems Architecture (DeepLearning.AI, 2025)
-- Certified Kubernetes Application Developer — CKAD (CNCF, 2024)
-- AWS Certified Solutions Architect — Associate (2023)
-- GitHub Actions & Advanced Security Specialist (2022)
+## Formation
+- Diplôme d'Ingénieur en Ingénierie Informatique — EISTI (CY Tech), 2014 — 2019
+- Baccalauréat — Lycée Michelet (Lannemezan, 65), 2013 — 2014
+
+## Projets
+- **Upkeep** (Chrome & Firefox, Manifest V3) : Extension améliorant l'interface de Magic: The Gathering sur endstep.cc — Chrome (https://chromewebstore.google.com/detail/upkeep/hjmjcdhcmjnnjmlfmhcimpoahmolamco), Firefox (https://addons.mozilla.org/firefox/addon/upkeep/), GitHub (https://github.com/LPauzies/Upkeep).
+- **Twitch Companion** (Chrome & Firefox, Manifest V3) : Extension open-source de suivi de streamers Twitch avec notifications bureau et audio — Chrome (https://chromewebstore.google.com/detail/twitch-companion/ifaphfnmkfkfegglnlfepabckecpnmfe), Firefox (https://addons.mozilla.org/firefox/addon/twitch-companion/), GitHub (https://github.com/LPauzies/twitch-companion).
+- **MTG Pau** : Site officiel de l'association Magic: The Gathering de Pau — https://mtgpau.github.io/mtgpau/
 
 ## Langues
-- Français : Langue maternelle
-- Anglais : Courant professionnel (C1)
-- Espagnol : Intermédiaire opérationnel (B1)
-
-## Source de données du site
-Toutes les données de ce portfolio sont centralisées et éditables dans `src/data/portfolio.json`.
+- Français : Langue maternelle ou bilingue
+- Anglais : Capacité professionnelle complète
+- Espagnol : Capacité professionnelle limitée
