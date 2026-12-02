@@ -52,8 +52,6 @@
       "timelineAria": "Fil d’Ariane interactif des chapitres",
       "prevStepAria": "Étape précédente",
       "nextStepAria": "Étape suivante",
-      "intensityLabel": "Intensité",
-      "intensityAria": "Intensité lumineuse et effets de la scène",
       "atmosphereLabel": "Saison",
       "atmosphereAria": "Saison {label}",
       "exploreLabel": "Explorer (E)",

@@ -52,8 +52,6 @@
       "timelineAria": "Interactive chapter timeline",
       "prevStepAria": "Previous chapter",
       "nextStepAria": "Next chapter",
-      "intensityLabel": "Intensity",
-      "intensityAria": "Scene light and atmospheric effect intensity",
       "atmosphereLabel": "Season",
       "atmosphereAria": "{label} season",
       "exploreLabel": "Explore (E)",

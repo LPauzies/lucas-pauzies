@@ -17,11 +17,9 @@ const props = defineProps<{
   activeChapter: ChapterId;
   scrollTarget: number;
   scrollCurrent: number;
-  exploded: number;
   finish: FinishId;
   cameraPreset: CameraPresetId;
   cameraTrigger: number;
-  hudHidden: boolean;
   exploreMode: boolean;
   exploreNearbyNode: NodeChapterId | null;
 }>();
@@ -196,13 +194,6 @@ watch(
 );
 
 watch(
-  () => props.exploded,
-  (val) => {
-    sceneInstance?.setExploded(val);
-  }
-);
-
-watch(
   () => props.finish,
   (val) => {
     sceneInstance?.setFinish(val);
@@ -251,7 +242,6 @@ watch(
 
     <!-- Live Fil d'Ariane (Top-Left Spatial Breadcrumb, no percentage clutter) -->
     <nav
-      v-if="!hudHidden"
       :aria-label="ui.viewport.breadcrumbAria"
       class="fixed top-20 left-5 md:left-8 z-20 flex items-center gap-2 text-xs text-[#D5C9B6] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
     >
@@ -295,7 +285,7 @@ watch(
 
     <!-- Poised Editorial Intro Lockup (Overview only, hidden during Free-Roam) -->
     <section
-      v-if="activeChapter === 'overview' && !hudHidden && !exploreMode"
+      v-if="activeChapter === 'overview' && !exploreMode"
       class="pointer-events-none fixed top-28 left-5 md:left-8 z-20 max-w-xs sm:max-w-md transition-opacity duration-200"
       :aria-label="ui.viewport.introAria"
     >

@@ -19,12 +19,11 @@ import ContactModal from './components/ContactModal.vue';
 const activeChapter = ref<ChapterId>('overview');
 const scrollTarget = ref(0);
 const scrollCurrent = ref(0);
-const exploded = ref(0.3);
 const finish: FinishId = getCurrentSeason();
 const cameraPreset = ref<CameraPresetId>('camp');
 const cameraTrigger = ref(0);
 const audioEnabled = ref(true);
-const hudHidden = ref(false);
+const hudHidden = ref(true);
 const contactOpen = ref(false);
 const exploreMode = ref(false);
 const exploreNearbyNode = ref<NodeChapterId | null>(null);
@@ -195,11 +194,9 @@ onBeforeUnmount(() => {
       :active-chapter="activeChapter"
       :scroll-target="scrollTarget"
       :scroll-current="scrollCurrent"
-      :exploded="exploded"
       :finish="finish"
       :camera-preset="cameraPreset"
       :camera-trigger="cameraTrigger"
-      :hud-hidden="hudHidden"
       :explore-mode="exploreMode"
       :explore-nearby-node="exploreNearbyNode"
       @select-chapter="selectChapter"
@@ -212,6 +209,7 @@ onBeforeUnmount(() => {
     <ChapterDrawer
       :chapter-id="activeNodeChapter"
       :explore-mode="exploreMode"
+      :controls-hidden="hudHidden"
       @close="handleDrawerClose"
       @step="stepChapter"
       @open-contact="contactOpen = true"
@@ -221,14 +219,12 @@ onBeforeUnmount(() => {
       v-if="!exploreMode"
       :active-chapter="activeChapter"
       :scroll-progress="scrollCurrent"
-      :exploded="exploded"
       :camera-preset="cameraPreset"
       :audio-enabled="audioEnabled"
       :hud-hidden="hudHidden"
       :explore-mode="exploreMode"
       @select-chapter="selectChapter"
       @step-chapter="stepChapter"
-      @update:exploded="exploded = $event"
       @select-camera="selectCamera"
       @toggle-audio="toggleAudio"
       @toggle-hud="hudHidden = !hudHidden"

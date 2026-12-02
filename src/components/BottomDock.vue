@@ -6,7 +6,6 @@ import {
   ChevronRight,
   ChevronUp,
   Footprints,
-  Layers,
   Volume2,
   VolumeX,
 } from 'lucide-vue-next';
@@ -20,7 +19,6 @@ import { useI18n } from '../i18n';
 const props = defineProps<{
   activeChapter: ChapterId;
   scrollProgress: number;
-  exploded: number;
   cameraPreset: CameraPresetId;
   audioEnabled: boolean;
   hudHidden: boolean;
@@ -30,7 +28,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'select-chapter', id: ChapterId): void;
   (e: 'step-chapter', dir: -1 | 1): void;
-  (e: 'update:exploded', value: number): void;
   (e: 'select-camera', id: CameraPresetId): void;
   (e: 'toggle-audio'): void;
   (e: 'toggle-hud'): void;
@@ -39,11 +36,6 @@ const emit = defineEmits<{
 
 const { ui } = useI18n();
 const { journeyStops, cameraPresets } = usePortfolioData();
-
-function onSliderInput(event: Event) {
-  const target = event.target as HTMLInputElement;
-  emit('update:exploded', Number(target.value));
-}
 
 function isPassed(stopProgress: number): boolean {
   return props.scrollProgress >= stopProgress - 0.025;
@@ -158,32 +150,10 @@ function isPassed(stopProgress: number): boolean {
         </div>
       </div>
 
-      <!-- Row 2: Spatial Controls (Intensity | Atmosphere | Camera | Audio) -->
+      <!-- Row 2: Spatial Controls (Camera | Explore | Audio) -->
       <div
         class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-2.5 text-xs"
       >
-        <label class="flex items-center gap-2.5 min-w-[175px] flex-1 max-w-[235px]">
-          <Layers class="w-3.5 h-3.5 text-[#D6AE66] shrink-0" />
-          <span class="text-[#D8CFC2] font-medium whitespace-nowrap shrink-0">{{
-            ui.dock.intensityLabel
-          }}</span>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            :value="exploded"
-            class="spatial-slider flex-1"
-            :aria-label="ui.dock.intensityAria"
-            @input="onSliderInput"
-          />
-          <span
-            class="font-mono-tabular text-[11px] text-[#A59887] w-8 text-right shrink-0"
-          >
-            {{ Math.round(exploded * 100) }}%
-          </span>
-        </label>
-
         <!-- Camera Presets -->
         <div class="flex items-center gap-1 shrink-0">
           <Camera

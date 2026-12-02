@@ -18,6 +18,7 @@ import { useI18n } from '../i18n';
 const props = defineProps<{
   chapterId: NodeChapterId | null;
   exploreMode?: boolean;
+  controlsHidden?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -65,7 +66,7 @@ const filteredSkillGroups = computed(() => {
     <aside
       v-if="activeNode"
       class="fixed top-20 right-4 md:right-8 z-20 w-[min(460px,calc(100vw-2rem))] flex flex-col rounded-xl bg-[#120E0B]/95 border border-[#C8A464]/35 shadow-2xl overflow-hidden"
-      :class="exploreMode ? 'bottom-24' : 'bottom-36'"
+      :class="exploreMode ? 'bottom-24' : controlsHidden ? 'bottom-16' : 'bottom-36'"
       :aria-label="format(ui.drawer.ariaLabel, { title: activeNode.title })"
     >
       <!-- Illuminated Parchment Top Filigree Accent -->
