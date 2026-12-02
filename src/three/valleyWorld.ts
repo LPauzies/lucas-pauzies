@@ -151,16 +151,6 @@ export function groundHeightAt(x: number, z: number): number {
   return y;
 }
 
-/** Smooth surface normal at (x, z) via finite difference for aligning 3D ground objects */
-function terrainNormalAt(x: number, z: number, out: THREE.Vector3): THREE.Vector3 {
-  const eps = 0.28;
-  const hL = groundHeightAt(x - eps, z);
-  const hR = groundHeightAt(x + eps, z);
-  const hD = groundHeightAt(x, z - eps);
-  const hU = groundHeightAt(x, z + eps);
-  return out.set(hL - hR, 2.0 * eps, hD - hU).normalize();
-}
-
 function seededRandom(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -301,8 +291,8 @@ export function createValleyWorld(
   const WATER_LEVEL = -0.26;
   const terrainW = 240;
   const terrainD = 260;
-  const terrainSegX = 200;
-  const terrainSegZ = 220;
+  const terrainSegX = 160;
+  const terrainSegZ = 176;
   const terrainZOffset = -90;
   const terrainGeo = new THREE.PlaneGeometry(terrainW, terrainD, terrainSegX, terrainSegZ);
   terrainGeo.rotateX(-Math.PI / 2);
@@ -360,6 +350,16 @@ export function createValleyWorld(
       return hA + fx * (hD - hA) + fz * (hB - hA);
     }
     return hC + (1 - fx) * (hB - hC) + (1 - fz) * (hD - hC);
+  };
+
+  // O(1) surface normal lookup on the already-computed terrain height grid (eliminates ~16,000 noise calls!)
+  const terrainNormalAt = (x: number, z: number, out: THREE.Vector3): THREE.Vector3 => {
+    const eps = 0.4;
+    const hL = sampleTerrainMeshHeight(x - eps, z);
+    const hR = sampleTerrainMeshHeight(x + eps, z);
+    const hD = sampleTerrainMeshHeight(x, z - eps);
+    const hU = sampleTerrainMeshHeight(x, z + eps);
+    return out.set(hL - hR, 2.0 * eps, hD - hU).normalize();
   };
 
   const terrainSeasonUniforms = {
@@ -702,8 +702,8 @@ export function createValleyWorld(
   // =========================================================================
   // 3. TRUE 3D FLOWING REFLECTIVE RIVER (Exact Terrain-Depth Shoreline Feathering)
   // =========================================================================
-  const riverSegZ = 240;
-  const riverSegX = 52;
+  const riverSegZ = 180;
+  const riverSegX = 36;
   const riverZStart = 36;
   const riverZEnd = -196;
   const riverGeo = new THREE.BufferGeometry();
@@ -1081,7 +1081,7 @@ export function createValleyWorld(
     }
     if (tooCrowded) continue;
 
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     if (y < 0.08 || y > 18) continue;
 
     const isOak = rand() < 0.54;
@@ -1178,7 +1178,7 @@ export function createValleyWorld(
     if (tooClose) continue;
     if (Math.abs(z + 128) < 5.5 && Math.abs(x - riverCenterX(-128)) < 22.0) continue;
 
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     if (y < 0.05 || y > 11) continue;
 
     const sc = 0.65 + rand() * 0.68;
@@ -1249,7 +1249,7 @@ export function createValleyWorld(
       x = rx + side * (rw * 1.3 + rand() * 20.0);
     }
 
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     if (y < -0.06 || y > 9.0) continue;
 
     // Keep immediate center of campfire/tent/forge/portal platforms clear of tall grass
@@ -1394,7 +1394,7 @@ export function createValleyWorld(
     if (z > -10 && z < 4 && x < 2.5 && x > -12.5) continue;
     if (Math.abs(z + 128) < 7.2 && Math.abs(x - riverCenterX(-128)) < 23.0) continue;
 
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     const sc = 0.55 + rand() * 1.35;
     const sx = sc * (0.9 + rand() * 0.5);
     const sy = sc * (0.7 + rand() * 0.4);
@@ -1472,7 +1472,7 @@ export function createValleyWorld(
     // Bias tightly along the waterline and mossy gravel bank
     const bankDist = rw * (0.76 + Math.pow(rand(), 1.25) * 0.78);
     const x = rx + side * bankDist;
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     if (y < -0.68 || y > 5.5) continue;
 
     const sc = 0.075 + Math.pow(rand(), 1.8) * 0.30;
@@ -1519,7 +1519,7 @@ export function createValleyWorld(
       x = rx + side * (rw * 1.1 + rand() * 16.0);
     }
 
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     if (y < -0.35 || y > 9.5) continue;
 
     const sc = 0.065 + Math.pow(rand(), 1.9) * 0.28;
@@ -1604,7 +1604,7 @@ export function createValleyWorld(
     }
     if (tooClose) continue;
 
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     if (y < 0.02 || y > 7.5) continue;
 
     const clusterScale = 0.62 + rand() * 0.58;
@@ -1784,7 +1784,7 @@ export function createValleyWorld(
       x = rx + side * (rw * 1.02 + rand() * 14.5);
     }
 
-    const y = groundHeightAt(x, z);
+    const y = sampleTerrainMeshHeight(x, z);
     if (y < -0.22 || y > 9.5) continue;
 
     // Align leaf plane cleanly to local terrain slope, then lay flat (rotateX -PI/2) + natural 3D resting curl/tilt

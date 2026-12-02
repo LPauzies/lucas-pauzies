@@ -301,8 +301,23 @@ export class PortfolioScene {
     this.camera.position.copy(this.landmarksRig.cameraKeyframes[0].position);
     this.camera.lookAt(this.landmarksRig.cameraKeyframes[0].lookAt);
 
+    // Pre-position the 5 pooled landmark lights for frame 0 before shader compilation
+    this.landmarksRig.update({
+      elapsed: 0,
+      delta: 0.016,
+      cameraPos: this.camera.position,
+      hoveredId: null,
+      activeId: null,
+      magicIntensity: this.magicIntensityTarget,
+      reducedMotion: this.reducedMotion,
+    });
+
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      if (typeof this.renderer.compileAsync === 'function') {
+        void this.renderer.compileAsync(this.scene, this.camera);
+      } else {
+        this.renderer.compile(this.scene, this.camera);
+      }
     }
 
     this.clock = new THREE.Clock();
@@ -962,6 +977,7 @@ export class PortfolioScene {
       this.landmarksRig.update({
         elapsed,
         delta,
+        cameraPos: this.camera.position,
         hoveredId: this.hoveredNodeId,
         activeId: this.activeNodeId,
         magicIntensity: this.magicIntensityTarget,

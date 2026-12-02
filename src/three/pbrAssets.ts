@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 
-import stoneMasonryUrl from '../assets/images/stone_masonry_albedo_1796053302371.jpg';
-import ancientBarkUrl from '../assets/images/ancient_bark_albedo_1796053304205.jpg';
-import forgedMetalUrl from '../assets/images/forged_metal_albedo_1796053304961.jpg';
-import mossyMeadowUrl from '../assets/images/mossy_meadow_albedo_1796060768644.jpg';
-import pineFoliageUrl from '../assets/images/pine_foliage_albedo_1796060770242.jpg';
-import oakFoliageUrl from '../assets/images/oak_foliage_albedo_1796060770189.jpg';
-import oakBranchSprigUrl from '../assets/images/oak_branch_sprig_1796062549924.jpg';
-import pineBranchSprigUrl from '../assets/images/pine_branch_sprig_1796062552306.jpg';
-import alpineCliffRockUrl from '../assets/images/alpine_cliff_rock_1796082315062.jpg';
+import stoneMasonryUrl from '../assets/images/stone_masonry_albedo_1796053302371.webp';
+import ancientBarkUrl from '../assets/images/ancient_bark_albedo_1796053304205.webp';
+import forgedMetalUrl from '../assets/images/forged_metal_albedo_1796053304961.webp';
+import mossyMeadowUrl from '../assets/images/mossy_meadow_albedo_1796060768644.webp';
+import oakBranchSprigUrl from '../assets/images/oak_branch_sprig_1796062549924.webp';
+import pineBranchSprigUrl from '../assets/images/pine_branch_sprig_1796062552306.webp';
+import alpineCliffRockUrl from '../assets/images/alpine_cliff_rock_1796082315062.webp';
 
 export interface PbrMaterialSet {
   albedo: THREE.Texture;
@@ -27,12 +25,8 @@ export interface FantasyPbrLibrary {
   ground: PbrMaterialSet;
   bark: PbrMaterialSet;
   metal: PbrMaterialSet;
-  pineFoliage: PbrMaterialSet;
-  oakFoliage: PbrMaterialSet;
   oakSprig: IsolatedFoliageSet;
   pineSprig: IsolatedFoliageSet;
-  pineCluster: THREE.CanvasTexture;
-  oakCluster: THREE.CanvasTexture;
   singleOakLeaf: THREE.CanvasTexture;
   woodlandFern: THREE.CanvasTexture;
   parchmentPage: THREE.CanvasTexture;
@@ -56,9 +50,48 @@ function seededRandom(seed: number): () => number {
 }
 
 /**
+ * Lightweight 1-task-per-frame queue so async Sobel & foliage-cutout texture jobs
+ * never stall the main thread when multiple WebP images finish decoding together.
+ */
+function createFrameWorkQueue() {
+  const tasks: (() => void)[] = [];
+  let scheduled = false;
+  let cancelled = false;
+  let rafId = 0;
+
+  const drainOne = () => {
+    scheduled = false;
+    if (cancelled) return;
+    const job = tasks.shift();
+    if (job) job();
+    if (tasks.length > 0 && !cancelled) {
+      scheduled = true;
+      rafId = requestAnimationFrame(drainOne);
+    }
+  };
+
+  return {
+    enqueue(job: () => void) {
+      if (cancelled) return;
+      tasks.push(job);
+      if (!scheduled) {
+        scheduled = true;
+        rafId = requestAnimationFrame(drainOne);
+      }
+    },
+    cancel() {
+      cancelled = true;
+      tasks.length = 0;
+      cancelAnimationFrame(rafId);
+    },
+  };
+}
+
+/**
  * Generates a Sobel tangent-space Normal Map and a micro-crevice Roughness Map
  * directly from a loaded photorealistic albedo image so Three.js PBR materials
  * catch real 3D directional lighting, firelight highlights, and IBL reflections.
+ * Uses power-of-2 bitmask indexing with zero inner-loop closures or allocations.
  */
 function buildDerivedMapsFromImage(
   img: CanvasImageSource,
@@ -69,6 +102,7 @@ function buildDerivedMapsFromImage(
   maxRough: number
 ): void {
   const size = normalCanvas.width;
+  const mask = size - 1;
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = size;
   srcCanvas.height = size;
@@ -76,12 +110,11 @@ function buildDerivedMapsFromImage(
   sCtx.drawImage(img, 0, 0, size, size);
   const srcData = sCtx.getImageData(0, 0, size, size).data;
 
-  const h = new Float32Array(size * size);
-  for (let i = 0; i < size * size; i++) {
-    const r = srcData[i * 4] / 255;
-    const g = srcData[i * 4 + 1] / 255;
-    const b = srcData[i * 4 + 2] / 255;
-    h[i] = r * 0.299 + g * 0.587 + b * 0.114;
+  const total = size * size;
+  const h = new Float32Array(total);
+  const inv255 = 1 / 255;
+  for (let i = 0, p = 0; i < total; i++, p += 4) {
+    h[i] = (srcData[p] * 0.299 + srcData[p + 1] * 0.587 + srcData[p + 2] * 0.114) * inv255;
   }
 
   // IMPORTANT: Never reassign normalCanvas.width / roughCanvas.width after
@@ -93,39 +126,41 @@ function buildDerivedMapsFromImage(
   const rCtx = roughCanvas.getContext('2d')!;
   const rImg = rCtx.createImageData(size, size);
   const rOut = rImg.data;
-
-  const sample = (x: number, y: number) => {
-    const wx = (x + size) % size;
-    const wy = (y + size) % size;
-    return h[wy * size + wx];
-  };
+  const roughRange = maxRough - minRough;
 
   for (let y = 0; y < size; y++) {
+    const yPrev = ((y - 1) & mask) * size;
+    const yCurr = y * size;
+    const yNext = ((y + 1) & mask) * size;
+
     for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const c = sample(x, y);
-      const r = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const b = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
+      const xPrev = (x - 1) & mask;
+      const xNext = (x + 1) & mask;
+      const idx = (yCurr + x) * 4;
+
+      const tl = h[yPrev + xPrev];
+      const t = h[yPrev + x];
+      const tr = h[yPrev + xNext];
+      const l = h[yCurr + xPrev];
+      const c = h[yCurr + x];
+      const r = h[yCurr + xNext];
+      const bl = h[yNext + xPrev];
+      const b = h[yNext + x];
+      const br = h[yNext + xNext];
 
       const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
       const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const invLen = 1.0 / Math.hypot(dx, dy, dz);
+      const invLen = 1.0 / Math.sqrt(dx * dx + dy * dy + 1.0);
 
-      nOut[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
-      nOut[idx + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
-      nOut[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      nOut[idx] = ((-dx * invLen * 0.5 + 0.5) * 255 + 0.5) | 0;
+      nOut[idx + 1] = ((-dy * invLen * 0.5 + 0.5) * 255 + 0.5) | 0;
+      nOut[idx + 2] = ((invLen * 0.5 + 0.5) * 255 + 0.5) | 0;
       nOut[idx + 3] = 255;
 
-      const roughVal = Math.round(
-        THREE.MathUtils.clamp(maxRough - c * (maxRough - minRough), 0, 1) * 255
-      );
+      let rv = maxRough - c * roughRange;
+      if (rv < 0) rv = 0;
+      else if (rv > 1) rv = 1;
+      const roughVal = (rv * 255 + 0.5) | 0;
       rOut[idx] = roughVal;
       rOut[idx + 1] = roughVal;
       rOut[idx + 2] = roughVal;
@@ -137,7 +172,7 @@ function buildDerivedMapsFromImage(
   rCtx.putImageData(rImg, 0, 0);
 }
 
-function createPlaceholderCanvas(fill: string, size = 512): HTMLCanvasElement {
+function createPlaceholderCanvas(fill: string, size = 256): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -156,11 +191,12 @@ function loadPbrSet(
   normalStrength: number,
   minRough: number,
   maxRough: number,
+  workQueue: ReturnType<typeof createFrameWorkQueue>,
   disposables: { dispose: () => void }[]
 ): PbrMaterialSet {
-  // Allocate at final 512x512 upfront so WebGL2 texStorage2D accepts live Sobel updates
-  const normalCanvas = createPlaceholderCanvas('rgb(128,128,255)', 512);
-  const roughCanvas = createPlaceholderCanvas('rgb(195,195,195)', 512);
+  // 256x256 Sobel normal/roughness pairs with full 1024x1024 WebP albedo for ~4x faster decode & upload
+  const normalCanvas = createPlaceholderCanvas('rgb(128,128,255)', 256);
+  const roughCanvas = createPlaceholderCanvas('rgb(195,195,195)', 256);
 
   const normal = new THREE.CanvasTexture(normalCanvas);
   normal.wrapS = THREE.RepeatWrapping;
@@ -177,16 +213,18 @@ function loadPbrSet(
   const albedo = loader.load(url, (loadedTex) => {
     const img = loadedTex.image as HTMLImageElement | undefined;
     if (img && img.width > 0) {
-      buildDerivedMapsFromImage(
-        img,
-        normalCanvas,
-        roughCanvas,
-        normalStrength,
-        minRough,
-        maxRough
-      );
-      normal.needsUpdate = true;
-      roughness.needsUpdate = true;
+      workQueue.enqueue(() => {
+        buildDerivedMapsFromImage(
+          img,
+          normalCanvas,
+          roughCanvas,
+          normalStrength,
+          minRough,
+          maxRough
+        );
+        normal.needsUpdate = true;
+        roughness.needsUpdate = true;
+      });
     }
   });
   albedo.colorSpace = THREE.SRGBColorSpace;
@@ -210,6 +248,7 @@ function loadAlphaKeyedFoliageSet(
   aniso: number,
   fallbackRgb: [number, number, number],
   normalStrength: number,
+  workQueue: ReturnType<typeof createFrameWorkQueue>,
   disposables: { dispose: () => void }[]
 ): IsolatedFoliageSet {
   const size = 512;
@@ -231,7 +270,7 @@ function loadAlphaKeyedFoliageSet(
     const lx = size * (0.5 + Math.sin(i * 2.1) * (0.28 - t * 0.12));
     const ly = size * (0.82 - t * 0.68);
     initCtx.beginPath();
-    initCtx.ellipse(lx, ly, 42, 24, (i % 2 === 0 ? -0.5 : 0.5), 0, Math.PI * 2);
+    initCtx.ellipse(lx, ly, 42, 24, i % 2 === 0 ? -0.5 : 0.5, 0, Math.PI * 2);
     initCtx.fill();
   }
 
@@ -246,257 +285,174 @@ function loadAlphaKeyedFoliageSet(
 
   const img = new Image();
   img.onload = () => {
-    const ctx = albedoCanvas.getContext('2d')!;
-    ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(img, 0, 0, size, size);
-    const imgData = ctx.getImageData(0, 0, size, size);
-    const data = imgData.data;
+    workQueue.enqueue(() => {
+      const ctx = albedoCanvas.getContext('2d')!;
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(img, 0, 0, size, size);
+      const imgData = ctx.getImageData(0, 0, size, size);
+      const data = imgData.data;
 
-    const total = size * size;
-    const lum = new Float32Array(total);
-    const alphaArr = new Uint8Array(total);
+      const total = size * size;
+      const lum = new Float32Array(total);
+      const alphaArr = new Uint8Array(total);
+      const fbR = fallbackRgb[0];
+      const fbG = fallbackRgb[1];
+      const fbB = fallbackRgb[2];
+      const inv255 = 1 / 255;
 
-    // Step 1: Crisp white-background chroma & luminance alpha extraction + edge defringing
-    for (let i = 0; i < total; i++) {
-      const idx = i * 4;
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
+      // Step 1: Crisp white-background chroma & luminance alpha extraction + edge defringing
+      for (let i = 0, idx = 0; i < total; i++, idx += 4) {
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
 
-      const maxC = Math.max(r, g, b);
-      const minC = Math.min(r, g, b);
-      const chroma = maxC - minC;
+        const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+        const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+        const chroma = maxC - minC;
 
-      // Only discard near-white neutral studio background pixels (preserve bright sunlit green shoots!)
-      let a = 1.0;
-      if (minC > 214 && chroma < 38) {
-        const wT = THREE.MathUtils.clamp((minC - 214) / 28, 0, 1);
-        const cT = THREE.MathUtils.clamp((38 - chroma) / 22, 0, 1);
-        a = 1.0 - wT * cT;
-      }
-
-      if (a <= 0.05) {
-        alphaArr[i] = 0;
-        data[idx] = fallbackRgb[0];
-        data[idx + 1] = fallbackRgb[1];
-        data[idx + 2] = fallbackRgb[2];
-        data[idx + 3] = 0;
-        lum[i] = 0.35;
-      } else {
-        if (a < 0.99) {
-          const invA = 1 / Math.max(0.22, a);
-          data[idx] = Math.round(THREE.MathUtils.clamp((r - (1 - a) * 255) * invA, 0, 255));
-          data[idx + 1] = Math.round(THREE.MathUtils.clamp((g - (1 - a) * 255) * invA, 0, 255));
-          data[idx + 2] = Math.round(THREE.MathUtils.clamp((b - (1 - a) * 255) * invA, 0, 255));
+        let a = 1.0;
+        if (minC > 214 && chroma < 38) {
+          let wT = (minC - 214) / 28;
+          if (wT > 1) wT = 1;
+          let cT = (38 - chroma) / 22;
+          if (cT > 1) cT = 1;
+          a = 1.0 - wT * cT;
         }
-        const aByte = Math.round(THREE.MathUtils.clamp(a, 0, 1) * 255);
-        alphaArr[i] = aByte;
-        data[idx + 3] = aByte;
-        lum[i] = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
-      }
-    }
 
-    // Step 2: 3-pass morphological RGB color dilation into alpha==0 pixels (eliminates mipmap halos!)
-    const filled = new Uint8Array(total);
-    for (let i = 0; i < total; i++) {
-      if (alphaArr[i] > 28) filled[i] = 1;
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      const nextFilled = new Uint8Array(filled);
-      for (let y = 1; y < size - 1; y++) {
-        for (let x = 1; x < size - 1; x++) {
-          const i = y * size + x;
-          if (filled[i]) continue;
-          let sumR = 0;
-          let sumG = 0;
-          let sumB = 0;
-          let cnt = 0;
-          const neighbors = [i - 1, i + 1, i - size, i + size];
-          for (let k = 0; k < 4; k++) {
-            const ni = neighbors[k];
-            if (filled[ni]) {
-              const nIdx = ni * 4;
-              sumR += data[nIdx];
-              sumG += data[nIdx + 1];
-              sumB += data[nIdx + 2];
+        if (a <= 0.05) {
+          alphaArr[i] = 0;
+          data[idx] = fbR;
+          data[idx + 1] = fbG;
+          data[idx + 2] = fbB;
+          data[idx + 3] = 0;
+          lum[i] = 0.35;
+        } else {
+          if (a < 0.99) {
+            const invA = 1 / (a > 0.22 ? a : 0.22);
+            const sub = (1 - a) * 255;
+            let nr = (r - sub) * invA;
+            let ng = (g - sub) * invA;
+            let nb = (b - sub) * invA;
+            data[idx] = nr < 0 ? 0 : nr > 255 ? 255 : (nr + 0.5) | 0;
+            data[idx + 1] = ng < 0 ? 0 : ng > 255 ? 255 : (ng + 0.5) | 0;
+            data[idx + 2] = nb < 0 ? 0 : nb > 255 ? 255 : (nb + 0.5) | 0;
+          }
+          const aByte = a >= 1 ? 255 : (a * 255 + 0.5) | 0;
+          alphaArr[i] = aByte;
+          data[idx + 3] = aByte;
+          lum[i] = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) * inv255;
+        }
+      }
+
+      // Step 2: 3-pass morphological RGB color dilation (zero allocations, unrolled 4-neighbors)
+      const filled = new Uint8Array(total);
+      const nextFilled = new Uint8Array(total);
+      for (let i = 0; i < total; i++) {
+        if (alphaArr[i] > 28) filled[i] = 1;
+      }
+      const maxCoord = size - 1;
+      for (let pass = 0; pass < 3; pass++) {
+        nextFilled.set(filled);
+        for (let y = 1; y < maxCoord; y++) {
+          const row = y * size;
+          for (let x = 1; x < maxCoord; x++) {
+            const i = row + x;
+            if (filled[i]) continue;
+            let sumR = 0;
+            let sumG = 0;
+            let sumB = 0;
+            let cnt = 0;
+            if (filled[i - 1]) {
+              const p = (i - 1) * 4;
+              sumR += data[p];
+              sumG += data[p + 1];
+              sumB += data[p + 2];
               cnt++;
             }
-          }
-          if (cnt > 0) {
-            const idx = i * 4;
-            data[idx] = Math.round(sumR / cnt);
-            data[idx + 1] = Math.round(sumG / cnt);
-            data[idx + 2] = Math.round(sumB / cnt);
-            nextFilled[i] = 1;
+            if (filled[i + 1]) {
+              const p = (i + 1) * 4;
+              sumR += data[p];
+              sumG += data[p + 1];
+              sumB += data[p + 2];
+              cnt++;
+            }
+            if (filled[i - size]) {
+              const p = (i - size) * 4;
+              sumR += data[p];
+              sumG += data[p + 1];
+              sumB += data[p + 2];
+              cnt++;
+            }
+            if (filled[i + size]) {
+              const p = (i + size) * 4;
+              sumR += data[p];
+              sumG += data[p + 1];
+              sumB += data[p + 2];
+              cnt++;
+            }
+            if (cnt > 0) {
+              const idx = i * 4;
+              data[idx] = (sumR / cnt + 0.5) | 0;
+              data[idx + 1] = (sumG / cnt + 0.5) | 0;
+              data[idx + 2] = (sumB / cnt + 0.5) | 0;
+              nextFilled[i] = 1;
+            }
           }
         }
+        filled.set(nextFilled);
       }
-      filled.set(nextFilled);
-    }
 
-    ctx.putImageData(imgData, 0, 0);
+      ctx.putImageData(imgData, 0, 0);
 
-    // Step 3: Build crisp 512px Sobel Normal Map WITHOUT resizing normalCanvas!
-    const nCtx = normalCanvas.getContext('2d')!;
-    const nImg = nCtx.createImageData(size, size);
-    const nOut = nImg.data;
-    const sampleH = (x: number, y: number) =>
-      lum[THREE.MathUtils.clamp(y, 0, size - 1) * size + THREE.MathUtils.clamp(x, 0, size - 1)];
+      // Step 3: Build crisp 512px Sobel Normal Map WITHOUT resizing normalCanvas!
+      const nCtx = normalCanvas.getContext('2d')!;
+      const nImg = nCtx.createImageData(size, size);
+      const nOut = nImg.data;
 
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = y * size + x;
-        const idx = i * 4;
-        if (alphaArr[i] < 16) {
-          nOut[idx] = 128;
-          nOut[idx + 1] = 128;
-          nOut[idx + 2] = 255;
+      for (let y = 0; y < size; y++) {
+        const yPrev = (y > 0 ? y - 1 : 0) * size;
+        const yCurr = y * size;
+        const yNext = (y < maxCoord ? y + 1 : maxCoord) * size;
+        for (let x = 0; x < size; x++) {
+          const i = yCurr + x;
+          const idx = i * 4;
+          if (alphaArr[i] < 16) {
+            nOut[idx] = 128;
+            nOut[idx + 1] = 128;
+            nOut[idx + 2] = 255;
+            nOut[idx + 3] = 255;
+            continue;
+          }
+          const xPrev = x > 0 ? x - 1 : 0;
+          const xNext = x < maxCoord ? x + 1 : maxCoord;
+          const tl = lum[yPrev + xPrev];
+          const t = lum[yPrev + x];
+          const tr = lum[yPrev + xNext];
+          const l = lum[yCurr + xPrev];
+          const r = lum[yCurr + xNext];
+          const bl = lum[yNext + xPrev];
+          const b = lum[yNext + x];
+          const br = lum[yNext + xNext];
+
+          const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * normalStrength;
+          const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * normalStrength;
+          const inv = 1.0 / Math.sqrt(dx * dx + dy * dy + 1.0);
+          nOut[idx] = ((-dx * inv * 0.5 + 0.5) * 255 + 0.5) | 0;
+          nOut[idx + 1] = ((-dy * inv * 0.5 + 0.5) * 255 + 0.5) | 0;
+          nOut[idx + 2] = ((inv * 0.5 + 0.5) * 255 + 0.5) | 0;
           nOut[idx + 3] = 255;
-          continue;
         }
-        const tl = sampleH(x - 1, y - 1);
-        const t = sampleH(x, y - 1);
-        const tr = sampleH(x + 1, y - 1);
-        const l = sampleH(x - 1, y);
-        const r = sampleH(x + 1, y);
-        const bl = sampleH(x - 1, y + 1);
-        const b = sampleH(x, y + 1);
-        const br = sampleH(x + 1, y + 1);
-
-        const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * normalStrength;
-        const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * normalStrength;
-        const dz = 1.0;
-        const inv = 1.0 / Math.hypot(dx, dy, dz);
-        nOut[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
-        nOut[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
-        nOut[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
-        nOut[idx + 3] = 255;
       }
-    }
-    nCtx.putImageData(nImg, 0, 0);
+      nCtx.putImageData(nImg, 0, 0);
 
-    albedo.needsUpdate = true;
-    normal.needsUpdate = true;
+      albedo.needsUpdate = true;
+      normal.needsUpdate = true;
+    });
   };
   img.src = url;
 
   disposables.push(albedo, normal);
   return { albedo, normal };
-}
-
-/**
- * Generates a lush botanical spruce/pine needle frond cluster texture for
- * smooth, organic wind-swaying 3D conifers (zero ugly low-poly cones!).
- */
-function createPineClusterTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const rand = seededRandom(44109);
-  ctx.clearRect(0, 0, size, size);
-
-  const cx = size / 2;
-  const cy = size / 2;
-
-  // Radial organic pine bough twigs with dense layered needles
-  for (let b = 0; b < 11; b++) {
-    const baseAngle = (b / 11) * Math.PI * 2 + (rand() - 0.5) * 0.28;
-    const len = 72 + rand() * 44;
-    const x1 = cx + Math.cos(baseAngle) * len;
-    const y1 = cy + Math.sin(baseAngle) * len;
-
-    ctx.strokeStyle = '#2d241b';
-    ctx.lineWidth = 3.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(x1, y1);
-    ctx.stroke();
-
-    const needles = 34;
-    for (let n = 0; n < needles; n++) {
-      const t = 0.12 + (n / needles) * 0.88;
-      const nx = cx + (x1 - cx) * t;
-      const ny = cy + (y1 - cy) * t;
-      for (const side of [-1, 1]) {
-        const na = baseAngle + side * (0.55 + rand() * 0.55);
-        const nLen = (15 + rand() * 19) * (1.12 - t * 0.42);
-        const g = Math.floor(42 + t * 34 + rand() * 20);
-        const r = Math.floor(20 + t * 18 + rand() * 10);
-        const bl = Math.floor(26 + t * 14 + rand() * 10);
-        ctx.strokeStyle = `rgb(${r}, ${g}, ${bl})`;
-        ctx.lineWidth = 2.0 + rand() * 1.1;
-        ctx.beginPath();
-        ctx.moveTo(nx, ny);
-        ctx.lineTo(nx + Math.cos(na) * nLen, ny + Math.sin(na) * nLen);
-        ctx.stroke();
-      }
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Generates a rich painted cluster of golden-emerald-autumn oak leaves for the
- * Emerald Grove Sacred Oak and autumn valley trees.
- */
-function createOakClusterTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const rand = seededRandom(88721);
-  ctx.clearRect(0, 0, size, size);
-
-  const palette = ['#d6a03b', '#b56e28', '#8d431b', '#5d7c30', '#486827', '#e0b84f'];
-
-  for (let i = 0; i < 42; i++) {
-    const r = Math.pow(rand(), 0.65) * 86;
-    const ang = rand() * Math.PI * 2;
-    const lx = size / 2 + Math.cos(ang) * r;
-    const ly = size / 2 + Math.sin(ang) * r;
-    const rot = rand() * Math.PI * 2;
-    const sc = 0.58 + rand() * 0.65;
-
-    ctx.save();
-    ctx.translate(lx, ly);
-    ctx.rotate(rot);
-    ctx.scale(sc, sc);
-
-    ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
-    ctx.beginPath();
-    ctx.moveTo(0, 22);
-    ctx.bezierCurveTo(-12, 14, -18, 4, -10, -4);
-    ctx.bezierCurveTo(-20, -10, -14, -22, 0, -26);
-    ctx.bezierCurveTo(14, -22, 20, -10, 10, -4);
-    ctx.bezierCurveTo(18, 4, 12, 14, 0, 22);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(28, 16, 8, 0.45)';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 228, 156, 0.35)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(0, 20);
-    ctx.lineTo(0, -20);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 /**
@@ -1474,19 +1430,16 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
   const aniso = Math.min(8, Math.max(1, maxAnisotropy));
   const loader = new THREE.TextureLoader();
   const disposables: { dispose: () => void }[] = [];
+  const workQueue = createFrameWorkQueue();
 
-  const stone = loadPbrSet(loader, stoneMasonryUrl, 2, 2, aniso, 2.4, 0.52, 0.9, disposables);
-  const cliffRock = loadPbrSet(loader, alpineCliffRockUrl, 1, 1, aniso, 2.8, 0.68, 0.96, disposables);
-  const ground = loadPbrSet(loader, mossyMeadowUrl, 28, 30, aniso, 2.3, 0.72, 0.96, disposables);
-  const bark = loadPbrSet(loader, ancientBarkUrl, 2, 4, aniso, 2.6, 0.72, 0.96, disposables);
-  const metal = loadPbrSet(loader, forgedMetalUrl, 2, 2, aniso, 1.9, 0.16, 0.5, disposables);
-  const pineFoliage = loadPbrSet(loader, pineFoliageUrl, 3, 3, aniso, 2.4, 0.62, 0.92, disposables);
-  const oakFoliage = loadPbrSet(loader, oakFoliageUrl, 2.2, 2.2, aniso, 2.3, 0.56, 0.88, disposables);
-  const oakSprig = loadAlphaKeyedFoliageSet(oakBranchSprigUrl, aniso, [52, 86, 28], 1.8, disposables);
-  const pineSprig = loadAlphaKeyedFoliageSet(pineBranchSprigUrl, aniso, [34, 68, 28], 2.0, disposables);
+  const stone = loadPbrSet(loader, stoneMasonryUrl, 2, 2, aniso, 2.4, 0.52, 0.9, workQueue, disposables);
+  const cliffRock = loadPbrSet(loader, alpineCliffRockUrl, 1, 1, aniso, 2.8, 0.68, 0.96, workQueue, disposables);
+  const ground = loadPbrSet(loader, mossyMeadowUrl, 28, 30, aniso, 2.3, 0.72, 0.96, workQueue, disposables);
+  const bark = loadPbrSet(loader, ancientBarkUrl, 2, 4, aniso, 2.6, 0.72, 0.96, workQueue, disposables);
+  const metal = loadPbrSet(loader, forgedMetalUrl, 2, 2, aniso, 1.9, 0.16, 0.5, workQueue, disposables);
+  const oakSprig = loadAlphaKeyedFoliageSet(oakBranchSprigUrl, aniso, [52, 86, 28], 1.8, workQueue, disposables);
+  const pineSprig = loadAlphaKeyedFoliageSet(pineBranchSprigUrl, aniso, [34, 68, 28], 2.0, workQueue, disposables);
 
-  const pineCluster = createPineClusterTexture();
-  const oakCluster = createOakClusterTexture();
   const singleOakLeaf = createSingleOakLeafTexture();
   const woodlandFern = createWoodlandFernTexture();
   const parchmentPage = createParchmentPageTexture();
@@ -1499,8 +1452,6 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
   const d20Atlas = createD20AtlasTextures(aniso, disposables);
 
   for (const t of [
-    pineCluster,
-    oakCluster,
     singleOakLeaf,
     woodlandFern,
     parchmentPage,
@@ -1520,12 +1471,8 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
     ground,
     bark,
     metal,
-    pineFoliage,
-    oakFoliage,
     oakSprig,
     pineSprig,
-    pineCluster,
-    oakCluster,
     singleOakLeaf,
     woodlandFern,
     parchmentPage,
@@ -1538,6 +1485,7 @@ export function createFantasyPbrLibrary(maxAnisotropy: number): FantasyPbrLibrar
     d20Albedo: d20Atlas.albedo,
     d20Emissive: d20Atlas.emissive,
     dispose() {
+      workQueue.cancel();
       for (const d of disposables) d.dispose();
     },
   };

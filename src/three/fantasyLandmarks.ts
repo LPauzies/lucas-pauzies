@@ -25,6 +25,32 @@ export interface CameraKeyframe {
   lookAt: THREE.Vector3;
 }
 
+/**
+ * Lightweight scene-graph proxy for a landmark point light.
+ * Instead of compiling 16 simultaneous PointLights into every PBR fragment shader,
+ * we drive a dynamic pool of 5 real THREE.PointLights with the nearest active sources.
+ */
+class VirtualPointLight extends THREE.Object3D {
+  public color: THREE.Color;
+  public intensity: number;
+  public distance: number;
+  public decay: number;
+  public worldPos = new THREE.Vector3();
+
+  constructor(
+    color: THREE.ColorRepresentation,
+    intensity: number,
+    distance: number,
+    decay: number
+  ) {
+    super();
+    this.color = new THREE.Color(color);
+    this.intensity = intensity;
+    this.distance = distance;
+    this.decay = decay;
+  }
+}
+
 export interface LandmarkRecord {
   id: NodeChapterId;
   group: THREE.Group;
@@ -33,7 +59,7 @@ export interface LandmarkRecord {
   hitProxy: THREE.Mesh;
   auraMesh: THREE.Mesh;
   auraMat: THREE.MeshBasicMaterial;
-  accentLight: THREE.PointLight;
+  accentLight: VirtualPointLight;
   baseLightIntensity: number;
   baseAccentColor: THREE.Color;
 }
@@ -49,6 +75,7 @@ export interface FantasyLandmarksRig {
   update: (params: {
     elapsed: number;
     delta: number;
+    cameraPos: THREE.Vector3;
     hoveredId: NodeChapterId | null;
     activeId: NodeChapterId | null;
     magicIntensity: number;
@@ -216,7 +243,7 @@ function create3DBurningFire(
   fireMaterials: THREE.ShaderMaterial[],
   smokeMaterials: THREE.ShaderMaterial[],
   disposables: { dispose: () => void }[]
-): { group: THREE.Group; light: THREE.PointLight } {
+): { group: THREE.Group; light: VirtualPointLight } {
   const fireGroup = new THREE.Group();
 
   const flameMat = new THREE.ShaderMaterial({
@@ -342,7 +369,7 @@ function create3DBurningFire(
     fireGroup.add(sm);
   }
 
-  const light = new THREE.PointLight(0xff8e36, 5.5 * scale, 22 * scale, 1.6);
+  const light = new VirtualPointLight(0xff8e36, 5.5 * scale, 22 * scale, 1.6);
   light.position.set(0, 1.4 * scale, 0);
   fireGroup.add(light);
 
@@ -358,7 +385,7 @@ function createIronBrazier(
   fireMaterials: THREE.ShaderMaterial[],
   smokeMaterials: THREE.ShaderMaterial[],
   disposables: { dispose: () => void }[]
-): { group: THREE.Group; light: THREE.PointLight } {
+): { group: THREE.Group; light: VirtualPointLight } {
   const g = new THREE.Group();
 
   // Sculpted Lathe iron bowl & fluted stand
@@ -493,7 +520,7 @@ export function createFantasyLandmarks(
     hitRadius: number,
     hitHeight: number,
     accentHex: number,
-    accentLight: THREE.PointLight,
+    accentLight: VirtualPointLight,
     baseLightIntensity: number,
     auraY = 0.08,
     auraRadiusScale = 1.85
@@ -957,7 +984,7 @@ export function createFantasyLandmarks(
   tentGroup.add(hangLantern);
 
   // Warm cozy interior lantern illumination bathing the Persian rug, map desk & bedroll
-  const tentInteriorLight = new THREE.PointLight(0xffa042, 5.2, 11.5, 1.5);
+  const tentInteriorLight = new VirtualPointLight(0xffa042, 5.2, 11.5, 1.5);
   tentInteriorLight.position.set(0, 1.85, 0.45);
   tentGroup.add(tentInteriorLight);
 
@@ -1480,7 +1507,7 @@ export function createFantasyLandmarks(
     portalGroup.add(pCrystal);
   }
 
-  const portalLight = new THREE.PointLight(0x52d4ff, 7.8, 26, 1.45);
+  const portalLight = new VirtualPointLight(0x52d4ff, 7.8, 26, 1.45);
   portalLight.position.set(0, 3.6, 1.8);
   portalGroup.add(portalLight);
 
@@ -1809,6 +1836,7 @@ export function createFantasyLandmarks(
 
   // Chimney flue smoke plume rising slowly into the valley sky above the stone cap
   const flueSmoke = create3DBurningFire(1.25, 12.1, fireMaterials, smokeMaterials, disposables);
+  flueSmoke.light.intensity = 0;
   flueSmoke.group.position.set(0, 7.12, -0.18);
   // Hide flame planes inside chimney cap so ONLY the rising realistic smoke column emerges!
   flueSmoke.group.children.forEach((child, idx) => {
@@ -2375,7 +2403,7 @@ export function createFantasyLandmarks(
   forgeGroup.add(forgeSparks);
 
   // Warm golden-orange blacksmith workshop key light illuminating the anvil, rafters & stonework
-  const forgeLight = new THREE.PointLight(0xff7420, 9.6, 28, 1.45);
+  const forgeLight = new VirtualPointLight(0xff7420, 9.6, 28, 1.45);
   forgeLight.position.set(0.0, floorY + 2.55, -0.35);
   forgeGroup.add(forgeLight);
 
@@ -2884,9 +2912,9 @@ export function createFantasyLandmarks(
   groveGroup.add(yggWisps);
 
   // Warm golden heartwood sanctuary light + cool emerald spring bounce light
-  const groveLight = new THREE.PointLight(0xffd882, 8.2, 32, 1.4);
+  const groveLight = new VirtualPointLight(0xffd882, 8.2, 32, 1.4);
   groveLight.position.set(0, 6.2, 0);
-  const springLight = new THREE.PointLight(0x4ef0a8, 4.4, 18, 1.6);
+  const springLight = new VirtualPointLight(0x4ef0a8, 4.4, 18, 1.6);
   springLight.position.set(0, 1.4, 0);
   groveGroup.add(groveLight, springLight);
 
@@ -3074,7 +3102,7 @@ export function createFantasyLandmarks(
     prismGroup.add(col);
   }
 
-  const prismLight = new THREE.PointLight(0xffd470, 8.0, 26, 1.5);
+  const prismLight = new VirtualPointLight(0xffd470, 8.0, 26, 1.5);
   prismLight.position.set(0, 4.7, 0);
   prismGroup.add(prismLight);
 
@@ -3305,7 +3333,7 @@ export function createFantasyLandmarks(
   }
 
   // Warm flickering bridge lantern illumination bathing the cobblestones and river arches
-  const bridgeLight = new THREE.PointLight(0xffa442, 7.6, 36, 1.35);
+  const bridgeLight = new VirtualPointLight(0xffa442, 7.6, 36, 1.35);
   bridgeLight.position.set(0, deckYAt(0) + 3.4, 2.2);
   bridgeGroup.add(bridgeLight);
 
@@ -3848,7 +3876,7 @@ export function createFantasyLandmarks(
   }
 
   // Dedicated warm golden candlelight bathing the carved entrance portal & oak doors
-  const portalDoorLight = new THREE.PointLight(0xffaa44, 6.4, 18, 1.6);
+  const portalDoorLight = new VirtualPointLight(0xffaa44, 6.4, 18, 1.6);
   portalDoorLight.position.set(0, portalBaseY + 2.8, naveFrontZ + 2.6);
   citGroup.add(portalDoorLight);
 
@@ -3968,7 +3996,7 @@ export function createFantasyLandmarks(
   citBraz4.group.position.set(10.05, terraceTopY + 1.62, 7.75);
   citGroup.add(citBraz1.group, citBraz2.group, citBraz3.group, citBraz4.group);
 
-  const citLight = new THREE.PointLight(0xffbe5c, 9.6, 44, 1.35);
+  const citLight = new VirtualPointLight(0xffbe5c, 9.6, 44, 1.35);
   citLight.position.set(0, terraceTopY + 10.5, 4.8);
   citGroup.add(citLight);
 
@@ -4175,6 +4203,27 @@ export function createFantasyLandmarks(
     createLocalObbCollider(citPos.x, citPos.z, -0.48, 4.55, 10.2, 0.45, 2.3)   // Right staircase cheek wall
   );
 
+  // Collect all virtual landmark lights once & cache static world positions,
+  // then drive a fixed 5-light GPU pool with the nearest active sources each frame.
+  group.updateMatrixWorld(true);
+  const virtualLights: VirtualPointLight[] = [];
+  group.traverse((obj) => {
+    if (obj instanceof VirtualPointLight && obj.intensity > 0) {
+      obj.getWorldPosition(obj.worldPos);
+      virtualLights.push(obj);
+    }
+  });
+
+  const LIGHT_POOL_SIZE = 5;
+  const pooledLights: THREE.PointLight[] = [];
+  for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+    const pl = new THREE.PointLight(0xffaa44, 0, 30, 1.5);
+    group.add(pl);
+    pooledLights.push(pl);
+  }
+  const topLights: (VirtualPointLight | null)[] = new Array(LIGHT_POOL_SIZE).fill(null);
+  const topScores = new Float32Array(LIGHT_POOL_SIZE);
+
   let pulseEnergy = 0;
 
   return {
@@ -4192,7 +4241,7 @@ export function createFantasyLandmarks(
       pulseEnergy = 1.0;
     },
 
-    update({ elapsed, delta, hoveredId, activeId, magicIntensity, reducedMotion }) {
+    update({ elapsed, delta, cameraPos, hoveredId, activeId, magicIntensity, reducedMotion }) {
       const t = reducedMotion ? elapsed * 0.18 : elapsed;
       pulseEnergy = THREE.MathUtils.damp(pulseEnergy, 0, 3.0, delta);
 
@@ -4264,6 +4313,47 @@ export function createFantasyLandmarks(
           Math.cos(t * 14.5 + i * 2.3) * 0.05;
         const boost = (isHot ? 1.35 : 1.0) + magicIntensity * 0.28 + pulseEnergy * 0.45;
         lm.accentLight.intensity = lm.baseLightIntensity * flicker * boost;
+      }
+
+      // Select top 5 closest/strongest virtual lights to the camera with zero allocations
+      for (let k = 0; k < LIGHT_POOL_SIZE; k++) {
+        topLights[k] = null;
+        topScores[k] = Infinity;
+      }
+      const cx = cameraPos.x;
+      const cy = cameraPos.y;
+      const cz = cameraPos.z;
+      for (let i = 0; i < virtualLights.length; i++) {
+        const vl = virtualLights[i];
+        const dx = vl.worldPos.x - cx;
+        const dy = vl.worldPos.y - cy;
+        const dz = vl.worldPos.z - cz;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const score = dist - vl.distance * 0.4;
+        if (score < topScores[LIGHT_POOL_SIZE - 1]) {
+          let pos = LIGHT_POOL_SIZE - 1;
+          while (pos > 0 && score < topScores[pos - 1]) {
+            topScores[pos] = topScores[pos - 1];
+            topLights[pos] = topLights[pos - 1];
+            pos--;
+          }
+          topScores[pos] = score;
+          topLights[pos] = vl;
+        }
+      }
+
+      for (let k = 0; k < LIGHT_POOL_SIZE; k++) {
+        const pl = pooledLights[k];
+        const vl = topLights[k];
+        if (vl) {
+          pl.position.copy(vl.worldPos);
+          pl.color.copy(vl.color);
+          pl.distance = vl.distance;
+          pl.decay = vl.decay;
+          pl.intensity = vl.intensity;
+        } else {
+          pl.intensity = 0;
+        }
       }
     },
 
