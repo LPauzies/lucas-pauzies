@@ -18,6 +18,8 @@ import {
   type FantasyLandmarksRig,
 } from './fantasyLandmarks';
 import {
+  BRIDGE_HALF_SPAN,
+  BRIDGE_Z,
   findSafeExploreSpawn,
   resolveWalkMovement,
   type WorldCollider,
@@ -42,6 +44,7 @@ export interface SceneCallbacks {
   onFloorRipple: () => void;
   onLabelsUpdate: (labels: ProjectedNodeLabel[]) => void;
   onScrollSync: (smoothedProgress: number, activeChapter: ChapterId) => void;
+  onExploreProximityChange: (id: NodeChapterId | null) => void;
   onUserInteract: () => void;
   onContextLost: () => void;
   onContextRestored: () => void;
@@ -76,6 +79,16 @@ const PLAYER_RADIUS = 0.56;
 const PLAYER_EYE_HEIGHT = 1.68;
 const JUMP_VELOCITY = 6.8;
 const GRAVITY = 19.5;
+
+const LANDMARK_PROXIMITY_RADII: Record<NodeChapterId, { enter: number; exit: number }> = {
+  me: { enter: 10.5, exit: 13.0 },
+  experiences: { enter: 10.5, exit: 13.0 },
+  skills: { enter: 11.5, exit: 14.0 },
+  education: { enter: 13.5, exit: 16.0 },
+  projects: { enter: 10.5, exit: 13.0 },
+  languages: { enter: 18.5, exit: 21.0 },
+  hobbies: { enter: 16.5, exit: 19.5 },
+};
 
 export class PortfolioScene {
   private container: HTMLElement;
@@ -157,6 +170,7 @@ export class PortfolioScene {
   private exploreVelX = 0;
   private exploreVelZ = 0;
   private walkBobPhase = 0;
+  private exploreNearbyNodeId: NodeChapterId | null = null;
   private pressedKeys = new Set<string>();
 
   constructor(
@@ -564,12 +578,59 @@ export class PortfolioScene {
       this.explorePitchTarget = pitch;
       this.explorePitchCurrent = pitch;
       this.camera.rotation.order = 'YXZ';
+      this.exploreNearbyNodeId = null;
+      this.updateExploreProximity();
       this.landmarksRig.triggerPulse();
     } else {
+      if (this.exploreNearbyNodeId !== null) {
+        this.exploreNearbyNodeId = null;
+        this.callbacks.onExploreProximityChange(null);
+      }
       this.orbitYawTarget = 0;
       this.orbitPitchTarget = 0;
       this.orbitYawCurrent = 0;
       this.orbitPitchCurrent = 0;
+    }
+  }
+
+  private updateExploreProximity(): void {
+    const px = this.explorePos.x;
+    const pz = this.explorePos.z;
+    let bestId: NodeChapterId | null = null;
+    let bestScore = Infinity;
+
+    for (const lm of this.landmarksRig.landmarks) {
+      const radii = LANDMARK_PROXIMITY_RADII[lm.id];
+      const isCurrent = lm.id === this.exploreNearbyNodeId;
+
+      if (lm.id === 'languages') {
+        // Bridge is 35m wide along X: trigger as soon as player steps onto or approaches the span
+        const dx = Math.abs(px - lm.anchorWorld.x);
+        const dz = Math.abs(pz - BRIDGE_Z);
+        const maxDx = isCurrent ? BRIDGE_HALF_SPAN + 3.5 : BRIDGE_HALF_SPAN + 1.2;
+        const maxDz = isCurrent ? 7.8 : 5.4;
+        if (dx <= maxDx && dz <= maxDz) {
+          const score = Math.hypot(Math.max(0, dx - BRIDGE_HALF_SPAN), dz);
+          if (score < bestScore) {
+            bestScore = score;
+            bestId = lm.id;
+          }
+        }
+        continue;
+      }
+
+      const dist = Math.hypot(px - lm.anchorWorld.x, pz - lm.anchorWorld.z);
+      const threshold = isCurrent ? radii.exit : radii.enter;
+      if (dist <= threshold && dist < bestScore) {
+        bestScore = dist;
+        bestId = lm.id;
+      }
+    }
+
+    if (bestId !== this.exploreNearbyNodeId) {
+      this.exploreNearbyNodeId = bestId;
+      this.activeNodeId = bestId;
+      this.callbacks.onExploreProximityChange(bestId);
     }
   }
 
@@ -767,6 +828,7 @@ export class PortfolioScene {
         }
 
         this.explorePos.set(resolved.x, this.exploreFeetY, resolved.z);
+        this.updateExploreProximity();
         this.landingDip = THREE.MathUtils.damp(this.landingDip, 0, 12.0, delta);
         this.exploreEyeY = this.exploreFeetY + PLAYER_EYE_HEIGHT + this.landingDip;
 

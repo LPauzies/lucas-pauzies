@@ -23,6 +23,7 @@ const props = defineProps<{
   cameraTrigger: number;
   hudHidden: boolean;
   exploreMode: boolean;
+  exploreNearbyNode: NodeChapterId | null;
 }>();
 
 const emit = defineEmits<{
@@ -30,6 +31,7 @@ const emit = defineEmits<{
   (e: 'scroll-step', dir: -1 | 1): void;
   (e: 'scroll-sync', progress: number): void;
   (e: 'toggle-explore'): void;
+  (e: 'explore-proximity', id: NodeChapterId | null): void;
 }>();
 
 const { ui, format } = useI18n();
@@ -49,6 +51,12 @@ const currentStop = computed(
   () =>
     journeyStops.value.find((s) => s.id === props.activeChapter) ??
     journeyStops.value[0]
+);
+
+const nearbyExploreStop = computed(() =>
+  props.exploreNearbyNode
+    ? journeyStops.value.find((s) => s.id === props.exploreNearbyNode) ?? null
+    : null
 );
 
 /**
@@ -153,6 +161,9 @@ onMounted(() => {
         onLabelsUpdate: () => {},
         onScrollSync: (progress) => {
           emit('scroll-sync', progress);
+        },
+        onExploreProximityChange: (id) => {
+          emit('explore-proximity', id);
         },
         onUserInteract: () => {},
         onContextLost: () => {
@@ -261,6 +272,15 @@ watch(
         <span class="font-display text-[#F2D18B] font-medium whitespace-nowrap">{{
           ui.viewport.exploreBreadcrumb
         }}</span>
+        <template v-if="nearbyExploreStop">
+          <ChevronRight class="w-3.5 h-3.5 text-[#9C8D78] shrink-0" />
+          <span class="font-mono-tabular text-[#E5C483]">{{
+            nearbyExploreStop.index
+          }}</span>
+          <span class="font-display text-[#F5EFE4] font-medium whitespace-nowrap">{{
+            nearbyExploreStop.label
+          }}</span>
+        </template>
       </template>
       <template v-else-if="activeChapter !== 'overview'">
         <ChevronRight class="w-3.5 h-3.5 text-[#9C8D78] shrink-0" />

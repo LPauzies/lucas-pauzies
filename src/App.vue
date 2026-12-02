@@ -27,15 +27,47 @@ const audioEnabled = ref(true);
 const hudHidden = ref(false);
 const contactOpen = ref(false);
 const exploreMode = ref(false);
+const exploreNearbyNode = ref<NodeChapterId | null>(null);
+const dismissedExploreNode = ref<NodeChapterId | null>(null);
 
-const activeNodeChapter = computed<NodeChapterId | null>(() =>
-  exploreMode.value || activeChapter.value === 'overview'
-    ? null
-    : activeChapter.value
-);
+const activeNodeChapter = computed<NodeChapterId | null>(() => {
+  if (exploreMode.value) {
+    return exploreNearbyNode.value &&
+      exploreNearbyNode.value !== dismissedExploreNode.value
+      ? exploreNearbyNode.value
+      : null;
+  }
+  return activeChapter.value === 'overview' ? null : activeChapter.value;
+});
+
+function handleExploreProximity(id: NodeChapterId | null) {
+  const prev = exploreNearbyNode.value;
+  exploreNearbyNode.value = id;
+  if (id !== dismissedExploreNode.value) {
+    dismissedExploreNode.value = null;
+  }
+  if (id && id !== prev && exploreMode.value) {
+    soundEngine.playHover();
+  }
+}
+
+function handleDrawerClose() {
+  if (exploreMode.value) {
+    dismissedExploreNode.value = exploreNearbyNode.value;
+    return;
+  }
+  selectChapter('overview');
+}
 
 function selectChapter(id: ChapterId) {
+  if (exploreMode.value && id === exploreNearbyNode.value) {
+    dismissedExploreNode.value = null;
+    soundEngine.playSelect(392);
+    return;
+  }
   exploreMode.value = false;
+  exploreNearbyNode.value = null;
+  dismissedExploreNode.value = null;
   activeChapter.value = id;
   scrollTarget.value = getStopProgress(id);
   const idx = JOURNEY_STOPS.findIndex((s) => s.id === id);
@@ -85,6 +117,10 @@ function toggleAudio() {
 
 function toggleExploreMode() {
   exploreMode.value = !exploreMode.value;
+  if (!exploreMode.value) {
+    exploreNearbyNode.value = null;
+    dismissedExploreNode.value = null;
+  }
   soundEngine.playSelect(exploreMode.value ? 392 : 310);
 }
 
@@ -97,6 +133,8 @@ function handleKeyDown(event: KeyboardEvent) {
       contactOpen.value = false;
     } else if (exploreMode.value) {
       exploreMode.value = false;
+      exploreNearbyNode.value = null;
+      dismissedExploreNode.value = null;
       soundEngine.playSelect(310);
     } else if (activeChapter.value !== 'overview') {
       selectChapter('overview');
@@ -163,15 +201,18 @@ onBeforeUnmount(() => {
       :camera-trigger="cameraTrigger"
       :hud-hidden="hudHidden"
       :explore-mode="exploreMode"
+      :explore-nearby-node="exploreNearbyNode"
       @select-chapter="selectChapter"
       @scroll-step="handleScrollStep"
       @scroll-sync="handleScrollSync"
       @toggle-explore="toggleExploreMode"
+      @explore-proximity="handleExploreProximity"
     />
 
     <ChapterDrawer
       :chapter-id="activeNodeChapter"
-      @close="selectChapter('overview')"
+      :explore-mode="exploreMode"
+      @close="handleDrawerClose"
       @step="stepChapter"
       @open-contact="contactOpen = true"
     />
