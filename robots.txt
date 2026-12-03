@@ -1,8 +1,11 @@
-# Allow all search engines and LLM discovery crawlers
+# Allow all search engines and AI discovery crawlers
 User-agent: *
 Allow: /
 
 User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
 Allow: /
 
 User-agent: Google-Extended
@@ -20,4 +23,4 @@ Allow: /
 User-agent: PerplexityBot
 Allow: /
 
-Sitemap: /sitemap.xml
+Sitemap: https://LPauzies.github.io/lucas-pauzies/sitemap.xml
