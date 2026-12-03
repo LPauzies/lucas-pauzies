@@ -1,10 +1,10 @@
-# Lucas Pauzies — Portfolio 3D (Lead Data Engineer · Expert ClickHouse / Dagster)
+# Lucas Pauzies — Portfolio 3D (Lead Data Engineer · ClickHouse & Dagster)
 
-> Lead Data, Software & AI Engineer et Expert ClickHouse / Dagster chez Paylead, basé à Pau (Nouvelle-Aquitaine, France). Plus de 8 ans d'expérience en architectures distribuées, plateformes data scalables, streaming temps réel (ClickHouse, Dagster, Apache Kafka), MLOps et systèmes agentiques IA.
+> Lead Data, Software & AI Engineer spécialisé sur ClickHouse et Dagster chez Paylead, basé à Pau (Nouvelle-Aquitaine, France). Plus de 8 ans d'expérience en architectures distribuées, plateformes data scalables, streaming temps réel (ClickHouse, Dagster, Apache Kafka), MLOps et systèmes agentiques IA.
 
 ## Identité
 - Nom : Lucas Pauzies (alias GitHub : LPauzies)
-- Rôle : Lead Data Engineer · Expert ClickHouse / Dagster — Software, Data & AI Engineer @Paylead
+- Rôle : Lead Data Engineer · ClickHouse & Dagster — Software, Data & AI Engineer @Paylead
 - Expérience : 8+ ans (en poste depuis avril 2018)
 - Localisation : Pau, Nouvelle-Aquitaine, France
 - Contact : lucas.pauzies@hotmail.fr
@@ -20,7 +20,7 @@
 - **Stagiaire R&D** à la Novosibirsk State University (Juin 2017 — Sept. 2017) : Plateforme web statistique et datavisualisation (PostgreSQL, D3.js, JS, PHP) pour le laboratoire de linguistique.
 
 ## Compétences techniques
-- Data Platform & Streaming : ClickHouse (OLAP), Apache Kafka, Dagster, dbt, dlt, Polars, Pandas, PostgreSQL, MongoDB, Redis, Azure Databricks
+- Data Platform & Streaming : ClickHouse (OLAP, MergeTree, vues matérialisées), Dagster (Software-Defined Assets), Apache Kafka, dbt, dlt, Polars, Pandas, PostgreSQL, MongoDB, Redis, Azure Databricks
 - IA Agentique & MLOps : Pydantic AI, DSPy, LiteLLM, serveurs MCP, AI Gateway, MLflow, PyTorch, TensorFlow, Scikit-Learn
 - Software & Web : Python (FastAPI, Flask), Rust, Java (Spring), TypeScript, Vue.js, Angular, Software Craftsmanship
 - Cloud & DevSecOps : Docker, Kubernetes (Helm, Keda), Nomad, Terraform, Ansible, GitLab CI, GitHub Actions, Azure Pipelines, Azure, AWS, GCP, Scaleway, Datadog, Grafana

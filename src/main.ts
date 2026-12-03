@@ -1,7 +1,7 @@
 import { createApp } from 'vue';
 import './style.css';
 import App from './App.vue';
-import { syncDynamicSeo } from './data/portfolio';
+import { getChapterFromHash, syncDynamicSeo } from './data/portfolio';
 
-syncDynamicSeo();
+syncDynamicSeo(undefined, getChapterFromHash(window.location.hash));
 createApp(App).mount('#app');

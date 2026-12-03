@@ -469,20 +469,68 @@ export function usePortfolioData() {
   };
 }
 
+const CHAPTER_HASH_ALIASES: Record<string, ChapterId> = {
+  overview: 'overview',
+  accueil: 'overview',
+  me: 'me',
+  profil: 'me',
+  profile: 'me',
+  experiences: 'experiences',
+  experience: 'experiences',
+  parcours: 'experiences',
+  skills: 'skills',
+  competences: 'skills',
+  education: 'education',
+  formation: 'education',
+  projects: 'projects',
+  projets: 'projects',
+  languages: 'languages',
+  langues: 'languages',
+  hobbies: 'hobbies',
+  passions: 'hobbies',
+};
+
+export function getChapterFromHash(hash: string): ChapterId {
+  const slug = hash.replace(/^#\/?/, '').trim().toLowerCase();
+  return CHAPTER_HASH_ALIASES[slug] ?? 'overview';
+}
+
+export function getHashForChapter(chapter: ChapterId): string {
+  return chapter === 'overview' ? '' : `#${chapter}`;
+}
+
+let lastSeoChapter: ChapterId = 'overview';
+
 /**
- * Dynamically synchronizes HTML lang, canonical URL, OpenGraph, meta description,
- * and Schema.org JSON-LD from the active locale JSON file with live computed years/age.
+ * Dynamically synchronizes HTML lang, canonical URL, bilingual hreflang alternates,
+ * OpenGraph, Twitter cards, per-chapter title/description, and Schema.org JSON-LD
+ * from the active locale JSON file with live computed years/age.
  */
-export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
+export function syncDynamicSeo(
+  locale: LocaleId = currentLocale.value,
+  chapter: ChapterId = lastSeoChapter
+): void {
+  lastSeoChapter = chapter;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   const loc = getLocaleContent(locale);
-  const canonicalUrl = window.location.origin + window.location.pathname;
+  const basePathUrl = window.location.origin + window.location.pathname;
+  const canonicalUrl = locale === 'en' ? `${basePathUrl}?lang=en` : basePathUrl;
+  const frAlternateUrl = basePathUrl;
+  const enAlternateUrl = `${basePathUrl}?lang=en`;
   const yearsXp = computeExperienceYears();
   const age = computeAge();
 
+  const chapterMeta = chapter !== 'overview' ? loc.chapters[chapter] : null;
+  const pageTitle = chapterMeta
+    ? `${chapterMeta.title} – Lucas Pauzies | Lead Data Engineer`
+    : loc.seo.title;
+  const pageDescription = chapterMeta
+    ? `${chapterMeta.title} — ${chapterMeta.subtitle}. ${loc.seo.siteName} (${loc.identity.role}).`
+    : loc.seo.description;
+
   document.documentElement.lang = loc.seo.htmlLang;
-  document.title = loc.seo.title;
+  document.title = pageTitle;
 
   const setMeta = (
     selector: string,
@@ -499,50 +547,128 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
     el.setAttribute('content', value);
   };
 
-  const ogImageUrl = `${window.location.origin}/og-card.jpg`;
+  const setLink = (selector: string, attrs: Record<string, string>) => {
+    let el = document.head.querySelector(selector) as HTMLLinkElement | null;
+    if (!el) {
+      el = document.createElement('link');
+      document.head.appendChild(el);
+    }
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, v);
+    }
+  };
+
+  const baseUrl = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+  const ogImageUrl = new URL(`${baseUrl}og-card.jpg`, window.location.origin).href;
   const altLocale = locale === 'fr' ? 'en_US' : 'fr_FR';
 
-  setMeta('meta[name="description"]', 'name', 'description', loc.seo.description);
+  setMeta('meta[name="description"]', 'name', 'description', pageDescription);
   setMeta('meta[name="keywords"]', 'name', 'keywords', loc.seo.keywords.join(', '));
   setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
   setMeta('meta[property="og:site_name"]', 'property', 'og:site_name', loc.seo.siteName);
-  setMeta('meta[property="og:title"]', 'property', 'og:title', loc.seo.title);
-  setMeta('meta[property="og:description"]', 'property', 'og:description', loc.seo.description);
+  setMeta('meta[property="og:title"]', 'property', 'og:title', pageTitle);
+  setMeta('meta[property="og:description"]', 'property', 'og:description', pageDescription);
   setMeta('meta[property="og:locale"]', 'property', 'og:locale', loc.seo.locale);
   setMeta('meta[property="og:locale:alternate"]', 'property', 'og:locale:alternate', altLocale);
   setMeta('meta[property="og:image"]', 'property', 'og:image', ogImageUrl);
-  setMeta('meta[property="og:image:alt"]', 'property', 'og:image:alt', loc.seo.title);
-  setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', loc.seo.title);
-  setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', loc.seo.description);
+  setMeta('meta[property="og:image:secure_url"]', 'property', 'og:image:secure_url', ogImageUrl);
+  setMeta('meta[property="og:image:alt"]', 'property', 'og:image:alt', pageTitle);
+  setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', pageTitle);
+  setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', pageDescription);
   setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', ogImageUrl);
-  setMeta('meta[name="twitter:image:alt"]', 'name', 'twitter:image:alt', loc.seo.title);
+  setMeta('meta[name="twitter:image:alt"]', 'name', 'twitter:image:alt', pageTitle);
 
-  let canonicalLink = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-  if (!canonicalLink) {
-    canonicalLink = document.createElement('link');
-    canonicalLink.setAttribute('rel', 'canonical');
-    document.head.appendChild(canonicalLink);
-  }
-  canonicalLink.setAttribute('href', canonicalUrl);
+  setLink('link[rel="canonical"]', { rel: 'canonical', href: canonicalUrl });
+  setLink('link[rel="alternate"][hreflang="fr"]', {
+    rel: 'alternate',
+    hreflang: 'fr',
+    href: frAlternateUrl,
+  });
+  setLink('link[rel="alternate"][hreflang="en"]', {
+    rel: 'alternate',
+    hreflang: 'en',
+    href: enAlternateUrl,
+  });
+  setLink('link[rel="alternate"][hreflang="x-default"]', {
+    rel: 'alternate',
+    hreflang: 'x-default',
+    href: frAlternateUrl,
+  });
 
   const jsonLdScript = document.getElementById('portfolio-jsonld');
   if (jsonLdScript) {
     const allSkills = loc.skills.flatMap((g) => g.items.map((i) => i.name));
     const yearsLabel = formatMessage(loc.ui.viewport.yearsExperience, { years: yearsXp });
+    const personId = `${basePathUrl}#person`;
+    const projectEntities = loc.projects.map((proj) => {
+      const primaryUrl = proj.links[0]?.url ?? basePathUrl;
+      const otherUrls = proj.links.slice(1).map((l) => l.url);
+      const isWebsite = proj.id === 'proj-mtgpau';
+      if (isWebsite) {
+        return {
+          '@type': 'WebSite',
+          '@id': `${basePathUrl}#${proj.id}`,
+          name: proj.title,
+          description: proj.description,
+          url: primaryUrl,
+          author: { '@id': personId },
+        };
+      }
+      return {
+        '@type': 'SoftwareApplication',
+        '@id': `${basePathUrl}#${proj.id}`,
+        name: proj.title,
+        applicationCategory: 'BrowserApplication',
+        operatingSystem: 'Chrome, Firefox',
+        description: proj.description,
+        url: primaryUrl,
+        ...(otherUrls.length > 0 ? { sameAs: otherUrls } : {}),
+        author: { '@id': personId },
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'EUR',
+        },
+      };
+    });
+
+    const breadcrumbItems: Array<{
+      '@type': 'ListItem';
+      position: number;
+      name: string;
+      item: string;
+    }> = [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: loc.overview.label,
+        item: canonicalUrl,
+      },
+    ];
+    if (chapterMeta) {
+      breadcrumbItems.push({
+        '@type': 'ListItem',
+        position: 2,
+        name: chapterMeta.title,
+        item: `${canonicalUrl}#${chapter}`,
+      });
+    }
+
     const structuredData = {
       '@context': 'https://schema.org',
       '@graph': [
         {
           '@type': 'WebSite',
-          '@id': `${canonicalUrl}#website`,
-          url: canonicalUrl,
+          '@id': `${basePathUrl}#website`,
+          url: basePathUrl,
           name: loc.seo.siteName,
           description: loc.seo.description,
-          inLanguage: [loc.seo.htmlLang],
+          inLanguage: ['fr-FR', 'en-US'],
+          author: { '@id': personId },
         },
         {
           '@type': 'WebApplication',
-          '@id': `${canonicalUrl}#webapp`,
+          '@id': `${basePathUrl}#webapp`,
           name: loc.seo.title,
           url: canonicalUrl,
           image: ogImageUrl,
@@ -551,6 +677,7 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
           browserRequirements: 'Requires WebGL & JavaScript',
           description: loc.seo.description,
           inLanguage: loc.seo.htmlLang,
+          author: { '@id': personId },
           offers: {
             '@type': 'Offer',
             price: '0',
@@ -559,28 +686,44 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
         },
         {
           '@type': 'ProfilePage',
-          '@id': `${canonicalUrl}#profilepage`,
+          '@id': `${basePathUrl}#profilepage`,
           url: canonicalUrl,
-          name: loc.seo.title,
-          description: loc.seo.description,
+          name: pageTitle,
+          description: pageDescription,
           inLanguage: loc.seo.htmlLang,
+          dateModified: new Date().toISOString().slice(0, 10),
           primaryImageOfPage: ogImageUrl,
-          isPartOf: { '@id': `${canonicalUrl}#website` },
-          mainEntity: { '@id': `${canonicalUrl}#person` },
+          isPartOf: { '@id': `${basePathUrl}#website` },
+          mainEntity: { '@id': personId },
         },
         {
           '@type': 'Person',
-          '@id': `${canonicalUrl}#person`,
+          '@id': personId,
           name: sharedMeta.identity.name,
           givenName: sharedMeta.identity.firstName,
           familyName: sharedMeta.identity.lastName,
           alternateName: sharedMeta.identity.handle,
           jobTitle: `${loc.identity.role} (${yearsLabel})`,
           description: `${loc.identity.bio} (${age}, ${yearsLabel}, ${getCareerStartYear()}).`,
-          url: canonicalUrl,
+          url: basePathUrl,
           image: ogImageUrl,
           email: `mailto:${sharedMeta.identity.email}`,
-          sameAs: [sharedMeta.identity.githubUrl, sharedMeta.identity.linkedinUrl].filter(Boolean),
+          sameAs: [
+            sharedMeta.identity.githubUrl,
+            sharedMeta.identity.linkedinUrl,
+            'https://mtgpau.github.io/mtgpau/',
+          ].filter(Boolean),
+          worksFor: [
+            { '@type': 'Organization', name: 'Paylead' },
+            { '@type': 'EducationalOrganization', name: 'CY Tech' },
+          ],
+          hasOccupation: [
+            {
+              '@type': 'Occupation',
+              name: loc.identity.role,
+              skills: 'ClickHouse, Dagster, Apache Kafka, Python, Rust, dbt, Polars, MLOps, Agentic AI',
+            },
+          ],
           address: {
             '@type': 'PostalAddress',
             addressLocality: 'Pau',
@@ -594,15 +737,22 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
             name: e.institution,
           })),
         },
+        ...projectEntities,
+        {
+          '@type': 'BreadcrumbList',
+          '@id': `${basePathUrl}#breadcrumb`,
+          itemListElement: breadcrumbItems,
+        },
         {
           '@type': 'ItemList',
-          '@id': `${canonicalUrl}#chapters`,
+          '@id': `${basePathUrl}#chapters`,
           name: loc.seo.siteName,
           itemListElement: NODE_META.map((m, index) => ({
             '@type': 'ListItem',
             position: index + 1,
             name: loc.chapters[m.id].title,
             description: loc.chapters[m.id].subtitle,
+            url: `${canonicalUrl}#${m.id}`,
           })),
         },
       ],
@@ -613,5 +763,5 @@ export function syncDynamicSeo(locale: LocaleId = currentLocale.value): void {
 
 // Keep SEO and document lang synchronized whenever locale switches
 watch(currentLocale, (next) => {
-  syncDynamicSeo(next);
+  syncDynamicSeo(next, lastSeoChapter);
 });

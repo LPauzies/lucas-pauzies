@@ -15,6 +15,12 @@ const LOCALE_BUNDLES: Record<LocaleId, LocaleContent> = {
 function detectInitialLocale(): LocaleId {
   if (typeof window === 'undefined') return 'fr';
   try {
+    const queryLang = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
+    if (queryLang === 'fr' || queryLang === 'en') return queryLang;
+  } catch {
+    // Ignore malformed query strings
+  }
+  try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'fr' || saved === 'en') return saved;
   } catch {
@@ -47,6 +53,17 @@ export function setLocale(next: LocaleId): void {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
       // Ignore storage errors
+    }
+    try {
+      const url = new URL(window.location.href);
+      if (next === 'en') {
+        url.searchParams.set('lang', 'en');
+      } else {
+        url.searchParams.delete('lang');
+      }
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch {
+      // Ignore history errors in restricted iframes
     }
   }
 }

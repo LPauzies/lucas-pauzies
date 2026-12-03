@@ -3,22 +3,22 @@
     "htmlLang": "en",
     "locale": "en_US",
     "siteName": "Lucas Pauzies — Interactive 3D Portfolio",
-    "title": "Lucas Pauzies – Lead Data Engineer · ClickHouse / Dagster Expert & AI",
-    "description": "Explore the interactive 3D portfolio of Lucas Pauzies, Lead Data Engineer and ClickHouse / Dagster Expert at Paylead, building scalable data platforms, Kafka streaming, and agentic AI.",
+    "title": "Lucas Pauzies – Lead Data Engineer | ClickHouse & Dagster",
+    "description": "Explore the 3D portfolio of Lucas Pauzies, Lead Data Engineer at Paylead specializing in ClickHouse, Dagster, Apache Kafka, Python, Rust & Agentic AI.",
     "keywords": [
       "Lucas Pauzies",
       "Lead Data Engineer",
-      "ClickHouse Expert",
-      "Dagster Expert",
-      "Data Engineer France",
       "ClickHouse",
       "Dagster",
       "Apache Kafka",
+      "Data Platform",
       "AI Engineer",
+      "Agentic AI",
       "Python",
       "Rust",
       "MLOps",
       "Paylead",
+      "CY Tech",
       "Pau"
     ]
   },
@@ -109,7 +109,7 @@
     "me": {
       "shortLabel": "Profile",
       "title": "Identity & Vision",
-      "subtitle": "Lead Data, Software & AI Engineer · ClickHouse / Dagster Expert",
+      "subtitle": "Lead Data, Software & AI Engineer · ClickHouse & Dagster",
       "landmarkName": "Riverside Camp"
     },
     "experiences": {
@@ -121,7 +121,7 @@
     "skills": {
       "shortLabel": "Skills",
       "title": "Data, Software & AI Skills",
-      "subtitle": "ClickHouse & Dagster Expert · Apache Kafka, Python, Rust, MLOps & Cloud Native",
+      "subtitle": "ClickHouse & Dagster · Apache Kafka, Python, Rust, MLOps & Cloud Native",
       "landmarkName": "Adamantine Forge"
     },
     "education": {

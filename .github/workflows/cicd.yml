@@ -73,18 +73,25 @@ jobs:
             fi
           fi
 
-          if [ "$HAS_CNAME" = "true" ] || [[ "$REPO_NAME" == *.github.io ]]; then
+          if [ "$HAS_CNAME" = "true" ]; then
+            CNAME_DOMAIN=$(tr -d ' \r\n' < /tmp/gh_pages_CNAME)
             echo "base_path=/" >> "$GITHUB_OUTPUT"
+            echo "site_url=https://${CNAME_DOMAIN}" >> "$GITHUB_OUTPUT"
+          elif [[ "$REPO_NAME" == *.github.io ]]; then
+            echo "base_path=/" >> "$GITHUB_OUTPUT"
+            echo "site_url=https://${{ github.repository_owner }}.github.io" >> "$GITHUB_OUTPUT"
           else
             echo "base_path=/${REPO_NAME}/" >> "$GITHUB_OUTPUT"
+            echo "site_url=https://${{ github.repository_owner }}.github.io/${REPO_NAME}" >> "$GITHUB_OUTPUT"
           fi
           echo "has_cname=$HAS_CNAME" >> "$GITHUB_OUTPUT"
 
       - name: Build for GitHub Pages
         env:
           VITE_BASE_PATH: ${{ steps.site_config.outputs.base_path }}
+          VITE_SITE_URL: ${{ steps.site_config.outputs.site_url }}
         run: |
-          echo "Building with VITE_BASE_PATH=$VITE_BASE_PATH"
+          echo "Building with VITE_BASE_PATH=$VITE_BASE_PATH VITE_SITE_URL=$VITE_SITE_URL"
           npm run build
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
